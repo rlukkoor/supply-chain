@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bullwhip game</title>
+<meta name="claude:search" content="An interactive version of the beer distribution game, the classic supply chain simulation of the bullwhip effect. Play one of four roles (retailer, wholesaler, distributor, factory) against computer teammates, or run experiments with ordering policies, order batching, promotions, shortage gaming, shared sales data and shorter lead times. A red and white board of four stations with crates and trucks sits above line charts of orders and inventory.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23c2361f'/%3E%3Cpath d='M8 40 C18 40 18 24 26 24 S34 50 42 50 S50 14 58 14' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#15110f);--ink:light-dark(#1d1a18,#f3ede8);--mute:light-dark(#5f5853,#b3aaa3);--line:light-dark(#e6dfda,#3a312c);
+ --card:light-dark(#faf7f5,#201a17);--band:light-dark(#c2361f,#8a2617);--bandink:#fff;--acc:light-dark(#ffb000,#ffbf33);--bad:light-dark(#c2361f,#ff7a63);--good:light-dark(#0a7d3b,#4cc77f);
+ --s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);
+ --crate:light-dark(#c98a4b,#b9793c);--crate2:light-dark(#9c6430,#8a5426)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Big Shoulders Display",Impact,sans-serif;font-weight:800;line-height:1.05;letter-spacing:.01em}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header.band{background:var(--band);color:var(--bandink);padding-bottom:22px}
+header h1{font-size:clamp(40px,6vw,64px);margin:0}
+header p{margin:.4em 0 0;max-width:62ch;font-size:17px;color:#fff}
+.modes{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.modes button{min-height:44px;padding:0 18px;border-radius:999px;border:2px solid #fff;background:transparent;color:#fff;font-weight:600}
+.modes button[aria-pressed=true]{background:#fff;color:var(--band)}
+</style>
+<header class="band"><div class="wrap">
+  <h1>Bullwhip game</h1>
+  <p>Four companies pass beer down a chain from factory to shop. Each sees only the orders of the next one down, and every order takes weeks to arrive. A small change in what shoppers buy turns into wild swings at the factory. Play a role, or run the experiment and find out what calms it.</p>
+  <div class="modes" role="group" aria-label="Mode"><button id="mExp" aria-pressed="true">Run experiments</button><button id="mPlay" aria-pressed="false">Play the game</button></div>
+</div></header>
+
+<style>
+#boardBand{background:var(--card);border-bottom:1px solid var(--line)}
+.bhead{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.bhead h2{font-size:clamp(28px,3.6vw,40px);margin:0}
+.flow{font-size:14px;color:var(--mute)}
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,.7fr);gap:12px;position:relative}
+.st{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;position:relative}
+.st.me{border:3px solid var(--acc);box-shadow:0 6px 18px light-dark(#ffb00033,#0006)}
+.st h3{font-size:22px;margin:0;display:flex;align-items:center;gap:8px}
+.st h3 svg{width:34px;height:28px;flex:none}
+.tag{font:600 12px Inter,sans-serif;background:var(--acc);color:#1d1a18;border-radius:999px;padding:2px 8px;letter-spacing:0}
+.kv{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:14px}
+.kv b{font-variant-numeric:tabular-nums;text-align:right}
+.kv .bad{color:var(--bad)}
+.stock{height:74px;display:flex;align-items:flex-end}
+.stock svg{width:100%;height:74px}
+.lane{display:flex;gap:4px;align-items:center;font-size:13px;color:var(--mute);flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:3px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.chip svg{width:18px;height:12px}
+.cust{background:transparent;border-style:dashed}
+.cust .big{font-size:44px}
+.hid{color:var(--mute)}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.ctrl input[type=range]{flex:1 1 220px;accent-color:var(--band);height:44px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600}
+.btn.pri{background:var(--band);border-color:var(--band);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.ord{display:flex;gap:6px;align-items:center;margin-top:4px}
+.ord input{width:70px;height:44px;text-align:center;font-size:18px;font-weight:700;border:2px solid var(--line);border-radius:10px;background:var(--bg)}
+.ord button.sq{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:20px;font-weight:700}
+.wk{font-family:"Big Shoulders Display",Impact,sans-serif;font-weight:800;font-size:26px}
+@media(max-width:860px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}.cust{grid-column:1/-1}}
+</style>
+<section class="band" id="boardBand" aria-label="The supply chain">
+ <div class="wrap">
+  <div class="bhead"><h2 id="boardTitle">The chain, week 1</h2><span class="flow">Beer moves left to right. Orders move right to left.</span></div>
+  <div class="board" id="board"></div>
+  <div class="ctrl" id="boardCtrl"></div>
+ </div>
+</section>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.panel h3{font-size:24px;margin:0 0 8px}
+.grp{margin:0 0 18px}
+.grp>span{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+select{width:100%;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
+.tog{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);cursor:pointer}
+.tog input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--band);flex:none}
+.tog small{display:block;color:var(--mute);font-size:13px;line-height:1.4}
+details summary{cursor:pointer;font-weight:600;font-size:14px;min-height:36px;display:flex;align-items:center}
+.find{font-size:clamp(28px,3.4vw,42px);margin:0 0 6px}
+.sub{color:var(--mute);margin:0 0 16px;font-size:15px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi .num{font-size:34px}
+.kpi .l{font-size:13px;color:var(--mute);line-height:1.35}
+.kpi .d{font-size:13px;font-weight:600}
+.chart{margin:0 0 22px}
+.chart h4{margin:0 0 2px;font-size:16px}
+.chart .sub{margin-bottom:6px;font-size:14px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-bottom:4px}
+.legend i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+svg.lc{width:100%;height:250px;display:block;overflow:visible}
+svg.lc text{font:12px Inter,sans-serif;fill:var(--mute)}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:13px;box-shadow:0 4px 14px #0002;white-space:nowrap;z-index:5}
+.tip b{font-variant-numeric:tabular-nums}
+.rows{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:96px minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:14px}
+.track{height:18px;position:relative;background:var(--card);border-radius:4px}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:0 4px 4px 0}
+.track u{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--ink);border-radius:2px}
+.row b{text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--mute)}
+.debrief{border:3px solid var(--acc);border-radius:14px;padding:16px;margin-bottom:20px}
+.hiddenNote{border:1px dashed var(--line);border-radius:14px;padding:24px;color:var(--mute);text-align:center}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+</style>
+<section class="band" id="mainBand">
+ <div class="wrap main">
+  <div class="panel" id="panel"></div>
+  <div id="results" style="position:relative"></div>
+ </div>
+</section>
+
+<style>
+#learn{background:var(--card);border-top:1px solid var(--line)}
+#learn h2{font-size:clamp(30px,4vw,44px);margin:0 0 6px}
+.causes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin-top:18px}
+.cause{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:6px}
+.cause h3{font-size:24px;margin:0}
+.cause p{margin:0;font-size:15px}
+.cause .fix{color:var(--mute);font-size:14px}
+.cause .btn{margin-top:auto;align-self:flex-start}
+.src{font-size:14px;color:var(--mute);margin-top:22px;max-width:80ch}
+.src a{color:inherit}
+</style>
+<section class="band" id="learn">
+ <div class="wrap">
+  <h2>Why the whip cracks, and what calms it</h2>
+  <p class="sub" style="max-width:70ch">Economists Hau Lee, V. Padmanabhan and Seungjin Whang named four causes of the bullwhip effect in 1997. John Sterman's experiments with this very game added a fifth: people forget what they already have on order. Each card sets up the experiment that shows it.</p>
+  <div class="causes" id="causes"></div>
+  <p class="src">Sources: Lee, Padmanabhan and Whang, <a href="https://doi.org/10.1287/mnsc.43.4.546">Information Distortion in a Supply Chain: The Bullwhip Effect</a>, Management Science, 1997. Sterman, <a href="https://doi.org/10.1287/mnsc.35.3.321">Modeling Managerial Behavior: Misperceptions of Feedback in a Dynamic Decision Making Experiment</a>, Management Science, 1989, which gives the "typical human" ordering rule used here (it weighs only about a third of the stock already on order). Game rules follow the MIT beer game: 12 cases to start, 4 a week of demand, two-week order and shipping delays, $0.50 a case each week to hold stock and $1 a case each week for unfilled orders.</p>
+ </div>
+</section>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const money = n => '$' + Math.round(n).toLocaleString('en-US');
+const x1 = n => (Math.round(n * 10) / 10).toFixed(1);
+
+/* ---------- Model ---------- */
+const TIERS = ['Retailer', 'Wholesaler', 'Distributor', 'Factory'];
+const COL = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)'];
+const POL = {
+  human: {n:'Typical human', th:.36, a:.26, b:.34, d:'Sterman\'s average player: smooths demand a little, corrects stock gaps by a quarter a week, and counts only a third of what is already on order'},
+  panic: {n:'Ignores the pipeline', th:.5, a:.4, b:0, d:'Reacts fast to every order and forgets what is already on the way'},
+  base: {n:'Textbook base stock', th:.25, a:1, b:1, d:'Orders up to a target every week, counting the full pipeline. Correct, but every forecast change is passed up whole'},
+  calm: {n:'Disciplined', th:.25, a:.25, b:1, d:'Smooths its forecast, closes gaps slowly and always counts the full pipeline'},
+  pass: {n:'Pass orders through', pass:true, d:'Orders exactly what its customer ordered, ignoring its own stock'},
+};
+const DEM = {
+  step: {n:'Classic step', d:'4 cases a week, then 8 from week 5 on'},
+  random: {n:'Random', d:'Around 8 a week, give or take 3'},
+  season: {n:'Seasonal', d:'Swings between 4 and 12 over a half year'},
+  spike: {n:'One spike', d:'Steady 8, then 16 for two weeks at week 9'},
+  flat: {n:'Flat', d:'A steady 8 a week, no shock at all'},
+};
+function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function demand(kind, T, seed) {
+  const r = rng(seed), gn = () => { let u = 0; for (let k = 0; k < 12; k++) u += r(); return u - 6; };
+  return Array.from({length:T}, (_, t) => kind === 'step' ? (t < 4 ? 4 : 8) : kind === 'random' ? Math.max(0, Math.round(8 + 2.2 * gn()))
+    : kind === 'season' ? Math.round(8 + 4 * Math.sin(2 * Math.PI * t / 26)) : kind === 'spike' ? (t >= 8 && t < 10 ? 16 : 8) : 8);
+}
+function newSim(cfg) {
+  const D = demand(cfg.kind, cfg.weeks, cfg.seed), base = cfg.kind === 'step' ? 4 : 8;
+  const dO = cfg.short ? 1 : 2, dS = cfg.short ? 1 : 2, dP = cfg.short ? 2 : 3;
+  return {cfg, D, base, dO, dS, dP, t:0, T:cfg.weeks, tiers:[0, 1, 2, 3].map(i => ({inv:3 * base, bl:0, E:base, SL:base * (i < 3 ? dO + dS : dP), acc:0,
+    rec:[], inc:[], ship:[], ord:[], inv_:[], bl_:[], cost:[], gamed:[]}))};
+}
+const past = (s, a, t) => t < 0 ? s.base : a[t];
+function phaseA(s) {   // shipments arrive, orders arrive, ship what you can
+  const t = s.t;
+  s.tiers.forEach((x, i) => { const rec = i < 3 ? past(s, s.tiers[i + 1].ship, t - s.dS) : past(s, x.ord, t - s.dP); x.inv += rec; x.SL -= rec; x.rec[t] = rec;
+    x.inc[t] = i === 0 ? s.D[t] : past(s, s.tiers[i - 1].ord, t - s.dO); });
+  s.tiers.forEach(x => { const need = x.bl + x.inc[t], sh = Math.min(x.inv, need); x.inv -= sh; x.bl = need - sh; x.ship[t] = sh; });
+}
+function wantOrder(s, i) {
+  const x = s.tiers[i], c = s.cfg, p = POL[c.pol[i]], t = s.t, sig = c.share && i > 0 ? s.D[t] : x.inc[t];
+  x.E = p.pass ? sig : p.th * sig + (1 - p.th) * x.E;
+  if (p.pass) return sig;
+  const L = i < 3 ? s.dO + s.dS : s.dP;
+  return Math.max(0, x.E + p.a * ((3 * s.base - (x.inv - x.bl)) + p.b * (x.E * L - (x.SL + x.acc))));
+}
+function phaseB(s, mine) {   // everyone orders; mine = {i, q} for the human player
+  const t = s.t, c = s.cfg;
+  s.tiers.forEach((x, i) => {
+    let o;
+    if (mine && mine.i === i) { wantOrder(s, i); o = mine.q; }
+    else {
+      o = wantOrder(s, i);
+      if (c.gaming && i < 3 && s.tiers[i + 1].bl > 0) { o *= 1.6; x.gamed[t] = true; }
+      if (c.promo && i === 0 && t % 8 === 5) o *= 3;
+      if (c.batch) { x.acc += o; if ((t + i) % 4 === 3) { o = x.acc; x.acc = 0; } else o = 0; }
+      o = Math.round(o);
+    }
+    x.ord[t] = o; x.SL += o; x.inv_[t] = x.inv; x.bl_[t] = x.bl; x.cost[t] = c.h * x.inv + c.b * x.bl;
+  });
+  s.t++;
+}
+function runAll(cfg) { const s = newSim(cfg); while (s.t < s.T) { phaseA(s); phaseB(s); } return s; }
+const sd = a => { const m = a.reduce((p, v) => p + v, 0) / a.length; return Math.sqrt(a.reduce((p, v) => p + (v - m) ** 2, 0) / a.length); };
+function stats(s) {
+  const dsd = sd(s.D), dpk = Math.max(...s.D);
+  const tiers = s.tiers.map((x, i) => ({i, ratio: dsd > 0.01 ? sd(x.ord) / dsd : null, swing: sd(x.ord), peak: Math.max(...x.ord), cost: x.cost.reduce((p, v) => p + v, 0),
+    maxBl: Math.max(...x.bl_), minNet: Math.min(...x.inv_.map((v, k) => v - x.bl_[k]))}));
+  const total = tiers.reduce((p, x) => p + x.cost, 0), shortWeeks = s.tiers[0].bl_.filter(v => v > 0).length;
+  return {tiers, total, dsd, dpk, shortWeeks};
+}
+
+/* ---------- State ---------- */
+const S = {mode:'exp',
+  exp:{kind:'step', weeks:36, seed:7, pol:['human', 'human', 'human', 'human'], share:false, short:false, batch:false, gaming:false, promo:false, h:.5, b:1},
+  pin:null, week:null,
+  game:null};   // game: {cfg, role, orders:[], done}
+let SIM = null, ST = null;
+
+/* ---------- Board ---------- */
+const ICON = [
+  '<svg viewBox="0 0 34 28"><path d="M3 12 L17 4 L31 12 V26 H3Z" fill="var(--band)"/><rect x="3" y="11" width="28" height="4" fill="var(--acc)"/><rect x="8" y="17" width="7" height="9" fill="var(--bg)"/><rect x="19" y="17" width="8" height="6" fill="var(--bg)"/></svg>',
+  '<svg viewBox="0 0 34 28"><path d="M2 10 L17 3 L32 10 V26 H2Z" fill="var(--crate2)"/><rect x="8" y="14" width="18" height="12" fill="var(--bg)"/><path d="M8 18H26M8 22H26" stroke="var(--crate2)" stroke-width="1.5"/></svg>',
+  '<svg viewBox="0 0 34 28"><rect x="1" y="8" width="20" height="14" rx="2" fill="var(--s1)"/><path d="M21 12 H28 L33 17 V22 H21Z" fill="var(--ink)"/><circle cx="8" cy="23" r="3.5" fill="var(--ink)"/><circle cx="27" cy="23" r="3.5" fill="var(--ink)"/></svg>',
+  '<svg viewBox="0 0 34 28"><path d="M2 26 V12 L10 16 V12 L18 16 V6 H24 V16 H32 V26Z" fill="var(--mute)"/><rect x="19" y="1" width="4" height="5" fill="var(--mute)"/><rect x="6" y="19" width="4" height="4" fill="var(--acc)"/><rect x="14" y="19" width="4" height="4" fill="var(--acc)"/><rect x="24" y="19" width="4" height="4" fill="var(--acc)"/></svg>'];
+const TRUCK = '<svg viewBox="0 0 18 12"><rect x="0" y="1" width="11" height="8" rx="1" fill="var(--crate)"/><path d="M11 4H15L18 7V9H11Z" fill="var(--mute)"/><circle cx="4" cy="10" r="1.8" fill="var(--ink)"/><circle cx="14" cy="10" r="1.8" fill="var(--ink)"/></svg>';
+const SLIP = '<svg viewBox="0 0 18 12"><rect x="3" y="0" width="12" height="12" rx="1" fill="var(--bg)" stroke="var(--mute)"/><path d="M6 4H12M6 7H12" stroke="var(--mute)"/></svg>';
+function stockSvg(inv, bl) {   // one crate = 4 cases; red slips for unfilled orders
+  const n = Math.min(Math.ceil(inv / 4), 24), m = Math.min(Math.ceil(bl / 4), 12); let g = '';
+  for (let k = 0; k < n; k++) { const c = k % 8, r = Math.floor(k / 8), x = 2 + c * 15, y = 56 - r * 18;
+    g += `<rect x="${x}" y="${y}" width="13" height="16" rx="1.5" fill="var(--crate)"/><path d="M${x} ${y + 5}h13M${x} ${y + 11}h13" stroke="var(--crate2)" stroke-width="1.2"/>`; }
+  for (let k = 0; k < m; k++) { const c = k % 8, r = Math.floor(k / 8), x = 2 + c * 15, y = 4 + r * 14;
+    g += `<rect x="${x}" y="${y}" width="12" height="11" rx="1.5" fill="var(--bad)" opacity=".85"/><path d="M${x + 3} ${y + 4}h6M${x + 3} ${y + 7}h6" stroke="#fff" stroke-width="1.2"/>`; }
+  if (inv > 96) g += `<text x="122" y="70" font-size="11" fill="var(--mute)">+${fmt(inv - 96)}</text>`;
+  if (!n && !m) g = `<text x="2" y="66" font-size="12" fill="var(--mute)">Empty</text>`;
+  return `<svg viewBox="0 0 124 74" preserveAspectRatio="xMinYMax meet" aria-hidden="true">${g}</svg>`;
+}
+function inTransit(s, i, t, live) {   // shipments on their way to tier i, oldest first, and its orders on their way up
+  const ships = [], ords = [], oe = live ? t - 1 : t;   // mid-week, this week's orders are not placed yet
+  if (i < 3) for (let k = t - s.dS + 1; k <= t; k++) ships.push(past(s, s.tiers[i + 1].ship, k)); else for (let k = oe - s.dP + 1; k <= oe; k++) ships.push(past(s, s.tiers[3].ord, k));
+  if (i < 3) for (let k = oe - s.dO + 1; k <= oe; k++) ords.push(past(s, s.tiers[i].ord, k));
+  return {ships, ords};
+}
+function renderBoard() {
+  const s = SIM, play = S.mode === 'play', g = S.game, live = play && g && !g.done, t = !play ? S.week : live ? s.t : s.t - 1;
+  const me = play && g ? g.role : -1, hide = i => live && i !== me;
+  $('#boardTitle').textContent = play && g ? (g.done ? `Game over after ${s.T} weeks` : `Week ${s.t + 1} of ${s.T}`) : `The chain, week ${t + 1}`;
+  const cards = [3, 2, 1, 0].map(i => {
+    const x = s.tiers[i], has = t >= 0, inv = live || !has ? x.inv : x.inv_[t], bl = live || !has ? x.bl : x.bl_[t], tr = inTransit(s, i, t, live);
+    const cost = x.cost.slice(0, live ? t : t + 1).reduce((p, v) => p + v, 0);
+    const q = v => hide(i) ? '<span class="hid">?</span>' : fmt(v);
+    const lanes = hide(i) ? '' : `<div class="lane">${i < 3 ? 'Arriving:' : 'Brewing:'} ${tr.ships.map(v => `<span class="chip">${TRUCK}${fmt(v)}</span>`).join('')}</div>
+      ${i < 3 ? `<div class="lane">Orders sent up: ${tr.ords.map(v => `<span class="chip">${SLIP}${fmt(v)}</span>`).join('')}</div>` : ''}`;
+    const myTurn = live && i === me;
+    return `<div class="st ${i === me ? 'me' : ''}" aria-label="${TIERS[i]}">
+      <h3>${ICON[i]}${TIERS[i]}${i === me ? ' <span class="tag">You</span>' : ''}</h3>
+      <div class="stock">${hide(i) ? '' : stockSvg(inv, bl)}</div>
+      <div class="kv"><span>In stock</span><b>${q(inv)}</b><span>Unfilled orders</span><b class="${bl > 0 && !hide(i) ? 'bad' : ''}">${q(bl)}</b>
+        <span>Order received</span><b>${has ? q(x.inc[t]) : '–'}</b><span>${i < 3 ? 'Order placed' : 'Brew started'}</span><b>${live ? (myTurn ? '…' : q(0)) : has ? q(x.ord[t]) : '–'}</b>
+        <span>Cost so far</span><b>${hide(i) ? '<span class="hid">?</span>' : money(cost)}</b></div>
+      ${lanes}
+      ${myTurn ? orderBox(s, i) : ''}
+    </div>`; });
+  const dem = t >= 0 ? s.D[t] : s.base, showD = !live || me === 0;
+  cards.push(`<div class="st cust" aria-label="Customers"><h3>Shoppers</h3><div class="num big">${showD ? fmt(dem) : '?'}</div><div class="note">${showD ? 'cases bought this week' : 'Only the retailer sees what shoppers buy'}</div></div>`);
+  $('#board').innerHTML = cards.join('');
+  if (live) bindOrderBox();
+  renderBoardCtrl();
+}
+function orderBox(s, i) {
+  const x = s.tiers[i], t = s.t, sugg = Math.round(x.inc[t] ?? s.base);
+  return `<div><div class="kv"><span>This week's order in</span><b>${fmt(x.inc[t])}</b><span>Still on order</span><b>${fmt(x.SL)}</b></div>
+    <label for="qty" style="font-weight:600;font-size:14px;display:block;margin-top:6px">${i < 3 ? 'How many cases to order?' : 'How many cases to brew?'}</label>
+    <div class="ord"><button class="sq" id="qMinus" aria-label="Less">−</button><input id="qty" type="number" inputmode="numeric" min="0" max="999" value="${sugg}"><button class="sq" id="qPlus" aria-label="More">+</button></div>
+    <button class="btn pri" id="qGo" style="margin-top:8px;width:100%">Place order</button></div>`;
+}
+function bindOrderBox() {
+  const q = $('#qty'), step = d => { q.value = Math.max(0, (+q.value || 0) + d); };
+  $('#qMinus').onclick = () => step(-1); $('#qPlus').onclick = () => step(1);
+  q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); submitOrder(); } };
+  $('#qGo').onclick = submitOrder;
+}
+let playTimer = null;
+function renderBoardCtrl() {
+  const c = $('#boardCtrl');
+  if (S.mode === 'play') {
+    const g = S.game;
+    c.innerHTML = g ? `<span class="note">${g.done ? 'See how it went below.' : `You are the ${TIERS[g.role].toLowerCase()}. You see the orders your customer sends you and what you have on hand. Charts unlock when the game ends.`}</span>` +
+      (g.done ? '' : ` <button class="btn" id="quit">End game early</button>`) : '';
+    const qb = $('#quit'); if (qb) qb.onclick = () => { finishGame(); };
+    return;
+  }
+  c.innerHTML = `<button class="btn" id="playBtn" aria-label="Replay week by week">${playTimer ? 'Pause' : 'Replay'}</button>
+    <label for="wk" class="note" style="flex:none">Week</label><input id="wk" type="range" min="0" max="${SIM.T - 1}" value="${S.week}"><span class="wk" id="wkv">${S.week + 1}</span>`;
+  $('#wk').oninput = e => { S.week = +e.target.value; stopPlay(); renderBoard(); drawCharts(); };
+  $('#playBtn').onclick = () => { if (playTimer) { stopPlay(); renderBoardCtrl(); return; }
+    if (S.week >= SIM.T - 1) S.week = 0;
+    playTimer = setInterval(() => { if (S.week >= SIM.T - 1) { stopPlay(); renderBoardCtrl(); return; } S.week++; renderBoard(); drawCharts(); }, 380); renderBoardCtrl(); };
+}
+function stopPlay() { clearInterval(playTimer); playTimer = null; }
+
+/* ---------- Charts ---------- */
+let charts = [];
+function lineChart(svg, series, cfg) {
+  const draw = () => {
+    const W = svg.clientWidth || 600, H = 250, m = {l:38, r:10, t:10, b:26}, n = series[0].v.length;
+    let lo = Math.min(0, ...series.flatMap(s => s.v)), hi = Math.max(1, ...series.flatMap(s => s.v));
+    const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].find(k => (hi - lo) / k <= 6) || 1000; lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+    const X = k => m.l + (W - m.l - m.r) * (n > 1 ? k / (n - 1) : 0), Y = v => m.t + (H - m.t - m.b) * (1 - (v - lo) / (hi - lo || 1));
+    let g = '';
+    for (let v = lo; v <= hi + 1e-9; v += step) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="${v === 0 ? 1.5 : 1}"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+    const tick = n > 40 ? 13 : 6;
+    for (let k = 0; k < n; k += tick) g += `<text x="${X(k)}" y="${H - 6}" text-anchor="middle">${k + 1}</text>`;
+    g += `<text x="${W - m.r}" y="${H - 6}" text-anchor="end">week</text>`;
+    if (cfg.at != null) g += `<line x1="${X(cfg.at)}" x2="${X(cfg.at)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--acc)" stroke-width="3" opacity=".7"/>`;
+    for (const s of series) g += `<path d="${s.v.map((v, k) => (k ? 'L' : 'M') + X(k).toFixed(1) + ' ' + Y(v).toFixed(1)).join('')}" fill="none" stroke="${s.c}" stroke-width="${s.w || 2}" stroke-linejoin="round" stroke-linecap="round" ${s.dash ? 'stroke-dasharray="5 4"' : ''}/>`;
+    g += `<line id="hx" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="var(--ink)" stroke-width="1" visibility="hidden"/><rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent"/>`;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+    const tip = cfg.tip, hx = svg.querySelector('#hx');
+    svg.onpointermove = e => { const r = svg.getBoundingClientRect(), k = Math.max(0, Math.min(n - 1, Math.round((e.clientX - r.left - m.l) / (W - m.l - m.r) * (n - 1))));
+      hx.setAttribute('x1', X(k)); hx.setAttribute('x2', X(k)); hx.setAttribute('visibility', 'visible');
+      tip.hidden = false; tip.innerHTML = `<div>Week ${k + 1}</div>` + series.map(s => `<div><i style="display:inline-block;width:10px;height:3px;background:${s.c};vertical-align:middle;margin-right:5px"></i>${esc(s.n)} <b>${fmt(s.v[k])}</b></div>`).join('');
+      const host = tip.offsetParent.getBoundingClientRect(), px = e.clientX - host.left, py = r.top - host.top + 20;
+      tip.style.left = Math.min(px + 14, host.width - tip.offsetWidth - 4) + 'px'; tip.style.top = py + 'px'; };
+    svg.onpointerleave = () => { hx.setAttribute('visibility', 'hidden'); tip.hidden = true; };
+  };
+  draw(); return draw;
+}
+const chartObs = new ResizeObserver(() => charts.forEach(f => f()));
+function drawCharts() {
+  charts = []; const s = SIM, at = S.mode === 'exp' ? S.week : null;
+  const oc = $('#cOrders'), ic = $('#cInv'); if (!oc) return;
+  const tip = $('#tip');
+  charts.push(lineChart(oc, [{n:'Shoppers', c:'var(--ink)', v:s.D, dash:true, w:2}, ...s.tiers.map((x, i) => ({n:TIERS[i], c:COL[i], v:x.ord}))], {at, tip}));
+  charts.push(lineChart(ic, s.tiers.map((x, i) => ({n:TIERS[i], c:COL[i], v:x.inv_.map((v, k) => v - x.bl_[k])})), {at, tip}));
+  chartObs.disconnect(); chartObs.observe(oc);
+}
+const legend = (dem = true) => `<div class="legend">${dem ? '<span><i style="background:var(--ink)"></i>Shoppers</span>' : ''}${TIERS.map((n, i) => `<span><i style="background:${COL[i]}"></i>${n}</span>`).join('')}</div>`;
+
+/* ---------- Results ---------- */
+function ladder(st, pin) {
+  const vals = st.tiers.map(x => x.ratio ?? x.swing), pv = pin ? pin.tiers.map(x => x.ratio ?? x.swing) : [], mx = Math.max(1, ...vals, ...pv);
+  return `<div class="rows">${st.tiers.map((x, i) => `<div class="row"><span>${TIERS[i]}</span><div class="track"><i style="width:${(vals[i] / mx * 100).toFixed(1)}%;background:${COL[i]}"></i>${pin ? `<u style="left:calc(${(pv[i] / mx * 100).toFixed(1)}% - 1.5px)" title="Pinned run"></u>` : ''}</div><b>${x.ratio != null ? '×' + x1(x.ratio) : fmt(x.swing)}</b></div>`).join('')}</div>`;
+}
+function costBars(st, pin) {
+  const mx = Math.max(1, ...st.tiers.map(x => x.cost), ...(pin ? pin.tiers.map(x => x.cost) : []));
+  return `<div class="rows">${st.tiers.map((x, i) => `<div class="row"><span>${TIERS[i]}</span><div class="track"><i style="width:${(x.cost / mx * 100).toFixed(1)}%;background:${COL[i]}"></i>${pin ? `<u style="left:calc(${(pin.tiers[i].cost / mx * 100).toFixed(1)}% - 1.5px)"></u>` : ''}</div><b>${money(x.cost)}</b></div>`).join('')}</div>`;
+}
+function finding(st) {
+  const f = st.tiers[3];
+  if (f.ratio == null) return st.tiers.some(x => x.swing > 0.5) ? `Shoppers never changed, yet factory orders swing by ${x1(f.swing)} cases a week` : 'Nothing moves: a steady chain stays steady';
+  if (f.ratio < 1.3) return `The whip is tamed: factory orders swing only ${x1(f.ratio)}× as much as shoppers`;
+  return `Factory orders swing ${x1(f.ratio)}× more than what shoppers buy`;
+}
+function chartsHtml(st, pin, hidePin) {
+  return `<div class="chart"><h4>Orders placed each week</h4><p class="sub">Each company's orders upstream, against what shoppers actually bought (dashed). The factory line is what it brews.</p>${legend(true)}<svg class="lc" id="cOrders" role="img" aria-label="Orders by company each week"></svg></div>
+    <div class="chart"><h4>Stock on hand, less unfilled orders</h4><p class="sub">Below zero means customers are waiting. Every company swings from empty shelves to a glut.</p>${legend(false)}<svg class="lc" id="cInv" role="img" aria-label="Net stock by company each week"></svg></div>
+    <div class="chart"><h4>How much each company amplifies demand</h4><p class="sub">Spread of its weekly orders ÷ spread of what shoppers bought${pin && !hidePin ? '. The black tick is your pinned run' : ''}.</p>${ladder(st, hidePin ? null : pin)}</div>
+    <div class="chart"><h4>Cost over the game</h4><p class="sub">$${SIM.cfg.h.toFixed(2)} a case each week in stock, $${SIM.cfg.b.toFixed(2)} a case each week for unfilled orders.</p>${costBars(st, hidePin ? null : pin)}</div>
+    <details><summary>Week by week numbers</summary><div class="scroll"><table><thead><tr><th>Week</th><th>Shoppers</th>${TIERS.map(n => `<th>${n} order</th>`).join('')}${TIERS.map(n => `<th>${n} net stock</th>`).join('')}</tr></thead><tbody>
+      ${SIM.D.map((d, k) => `<tr><td>${k + 1}</td><td>${d}</td>${SIM.tiers.map(x => `<td>${x.ord[k]}</td>`).join('')}${SIM.tiers.map(x => `<td>${x.inv_[k] - x.bl_[k]}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>
+    <div class="tip" id="tip" hidden></div>`;
+}
+function renderExpResults() {
+  const st = ST, pin = S.pin, f = st.tiers[3], dRatio = v => v == null ? '' : v;
+  const delta = (a, b, lowGood = true, f2 = money) => pin == null || b == null || a == null ? '' : `<div class="d" style="color:${(a < b) === lowGood ? 'var(--good)' : 'var(--bad)'}">${a < b ? '▼' : '▲'} vs pinned ${f2(b)}</div>`;
+  $('#results').innerHTML = `<h2 class="find">${esc(finding(st))}</h2>
+    <p class="sub">${esc(DEM[S.exp.kind].n)} demand, ${esc(policyLabel())}${activeLabels()}. ${S.exp.weeks} weeks.</p>
+    <div class="kpis">
+      <div class="kpi"><div class="num">${f.ratio != null ? '×' + x1(f.ratio) : fmt(f.swing)}</div><div class="l">Factory swing ${f.ratio != null ? 'vs shoppers' : '(cases a week)'}</div>${delta(f.ratio, pin?.tiers[3].ratio, true, v => '×' + x1(v))}</div>
+      <div class="kpi"><div class="num">${fmt(f.peak)}</div><div class="l">Biggest factory brew, vs ${fmt(st.dpk)} peak demand</div>${delta(f.peak, pin?.tiers[3].peak, true, fmt)}</div>
+      <div class="kpi"><div class="num">${money(st.total)}</div><div class="l">Cost to the whole chain</div>${delta(st.total, pin?.total)}</div>
+      <div class="kpi"><div class="num">${st.shortWeeks}</div><div class="l">Weeks shoppers found empty shelves</div>${delta(st.shortWeeks, pin?.shortWeeks, true, fmt)}</div>
+    </div>${chartsHtml(st, pin)}`;
+  drawCharts();
+}
+function policyLabel() { const p = S.exp.pol; return p.every(v => v === p[0]) ? `everyone ordering like "${POL[p[0]].n.toLowerCase()}"` : 'mixed ordering rules'; }
+function activeLabels() { const e = S.exp, a = []; if (e.batch) a.push('order batching'); if (e.promo) a.push('price promotions'); if (e.gaming) a.push('shortage gaming'); if (e.share) a.push('shared sales data'); if (e.short) a.push('shorter lead times'); return a.length ? ', with ' + a.join(', ') : ''; }
+
+/* ---------- Experiment panel ---------- */
+function renderExpPanel() {
+  const e = S.exp, sameP = e.pol.every(v => v === e.pol[0]);
+  const tg = (k, n, d) => `<label class="tog"><input type="checkbox" data-k="${k}" ${e[k] ? 'checked' : ''}><span>${n}<small>${d}</small></span></label>`;
+  $('#panel').innerHTML = `<h3>Set up the experiment</h3>
+    <div class="grp"><span>What shoppers buy</span><div class="seg" id="dem">${Object.entries(DEM).map(([k, d]) => `<button data-v="${k}" aria-pressed="${e.kind === k}" title="${esc(d.d)}">${d.n}</button>`).join('')}</div>
+      <p class="note" style="margin:6px 0 0">${esc(DEM[e.kind].d)}.${e.kind === 'random' ? ` <button class="btn" id="reseed" style="min-height:36px;padding:0 10px">New random week</button>` : ''}</p></div>
+    <div class="grp"><label for="polAll" style="font-weight:600;font-size:14px;display:block;margin-bottom:6px">How every company orders</label>
+      <select id="polAll">${Object.entries(POL).map(([k, p]) => `<option value="${k}" ${sameP && e.pol[0] === k ? 'selected' : ''}>${p.n}</option>`).join('')}${sameP ? '' : '<option selected disabled>Mixed</option>'}</select>
+      <p class="note" style="margin:6px 0 0">${sameP ? esc(POL[e.pol[0]].d) : 'Each company follows its own rule.'}</p>
+      <details ${sameP ? '' : 'open'}><summary>Set each company separately</summary>${TIERS.map((n, i) => `<label style="display:block;margin:6px 0 0;font-size:14px" for="pol${i}">${n}<select id="pol${i}" data-i="${i}">${Object.entries(POL).map(([k, p]) => `<option value="${k}" ${e.pol[i] === k ? 'selected' : ''}>${p.n}</option>`).join('')}</select></label>`).join('')}</details></div>
+    <div class="grp"><span>Causes</span>
+      ${tg('batch', 'Order batching', 'Each company orders once every four weeks, in one big lot')}
+      ${tg('promo', 'Price promotions', 'Every eighth week a deal makes the retailer stock up three weeks at once')}
+      ${tg('gaming', 'Shortage gaming', 'When a supplier falls behind, its customer inflates orders by 60% to get its share')}</div>
+    <div class="grp"><span>Fixes</span>
+      ${tg('share', 'Share point-of-sale data', 'Every company forecasts from what shoppers buy, not from the orders it receives')}
+      ${tg('short', 'Shorter lead times', 'Orders and shipments take one week instead of two; brewing takes two')}</div>
+    <div class="grp"><span>Length</span><div class="seg" id="wks">${[24, 36, 52].map(w => `<button data-v="${w}" aria-pressed="${e.weeks === w}">${w} weeks</button>`).join('')}</div></div>
+    <div class="grp" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="pinBtn">${S.pin ? 'Re-pin this run' : 'Pin this run to compare'}</button>${S.pin ? '<button class="btn" id="unpin">Clear pin</button>' : ''}<button class="btn" id="reset">Reset</button></div>`;
+  const p = $('#panel');
+  p.querySelectorAll('#dem button').forEach(b => b.onclick = () => { e.kind = b.dataset.v; rerun(); });
+  p.querySelectorAll('#wks button').forEach(b => b.onclick = () => { e.weeks = +b.dataset.v; rerun(); });
+  const rs = $('#reseed'); if (rs) rs.onclick = () => { e.seed = (e.seed * 7919 + 13) % 100000; rerun(); };
+  $('#polAll').onchange = ev => { e.pol = [0, 1, 2, 3].map(() => ev.target.value); rerun(); };
+  p.querySelectorAll('select[data-i]').forEach(sl => sl.onchange = () => { e.pol[+sl.dataset.i] = sl.value; rerun(); });
+  p.querySelectorAll('input[data-k]').forEach(c => c.onchange = () => { e[c.dataset.k] = c.checked; rerun(); });
+  $('#pinBtn').onclick = () => { S.pin = JSON.parse(JSON.stringify(ST)); renderExpPanel(); renderExpResults(); };
+  const up = $('#unpin'); if (up) up.onclick = () => { S.pin = null; renderExpPanel(); renderExpResults(); };
+  $('#reset').onclick = () => { Object.assign(e, {kind:'step', weeks:36, seed:7, pol:['human', 'human', 'human', 'human'], share:false, short:false, batch:false, gaming:false, promo:false}); S.pin = null; rerun(); };
+}
+function rerun(keepWeek) {
+  stopPlay(); SIM = runAll(S.exp); ST = stats(SIM);
+  if (!keepWeek || S.week == null || S.week >= SIM.T) { const o = SIM.tiers[3].ord; S.week = Math.min(SIM.T - 1, o.indexOf(Math.max(...o))); }
+  renderExpPanel(); renderBoard(); renderExpResults(); save();
+}
+
+/* ---------- Play mode ---------- */
+function gameCfg(role, weeks, kind, mates) {
+  const pol = [0, 1, 2, 3].map(i => mates); return {kind, weeks, seed:Math.floor(Math.random() * 99999), pol, share:false, short:false, batch:false, gaming:false, promo:false, h:.5, b:1};
+}
+function startGame(role, weeks, kind, mates) {
+  S.game = {cfg:gameCfg(role, weeks, kind, mates), role, orders:[], done:false};
+  SIM = newSim(S.game.cfg); phaseA(SIM); renderPlay(); save();
+  setTimeout(() => { const q = $('#qty'); if (q) q.focus({preventScroll:true}); }, 0);
+}
+function replayGame() {   // rebuild from saved orders
+  const g = S.game; SIM = newSim(g.cfg);
+  for (const q of g.orders) { phaseA(SIM); phaseB(SIM, {i:g.role, q}); }
+  if (!g.done) phaseA(SIM);
+}
+function submitOrder() {
+  const g = S.game, q = Math.max(0, Math.min(999, Math.round(+$('#qty').value || 0)));
+  g.orders.push(q); phaseB(SIM, {i:g.role, q});
+  if (SIM.t >= SIM.T) return finishGame();
+  phaseA(SIM); renderBoard(); renderPlayPanel(); renderPlayResults(); save();
+  const n = $('#qty'); if (n) { n.focus({preventScroll:true}); n.select(); }
+}
+function finishGame() {
+  const g = S.game; g.done = true;
+  if (SIM.t < SIM.T) { SIM.T = SIM.t; SIM.D = SIM.D.slice(0, SIM.t); g.cfg = {...g.cfg, weeks:SIM.t}; }
+  ST = stats(SIM);
+  const best = loadBest(), key = `${g.role}-${g.cfg.weeks}`, mine = ST.tiers[g.role].cost;
+  g.prevBest = best[key]; if (best[key] == null || mine < best[key]) { best[key] = mine; saveBest(best); }
+  renderPlay(); save();
+}
+function renderPlay() { renderBoard(); renderPlayPanel(); renderPlayResults(); }
+function renderPlayPanel() {
+  const g = S.game;
+  if (!g || g.done) {
+    const r = g ? g.role : 1;
+    $('#panel').innerHTML = `<h3>${g ? 'Play again' : 'Take a seat'}</h3>
+      <div class="grp"><span>Your role</span><div class="seg" id="role">${TIERS.map((n, i) => `<button data-v="${i}" aria-pressed="${i === r}">${n}</button>`).join('')}</div></div>
+      <div class="grp"><span>Length</span><div class="seg" id="gw">${[24, 36].map(w => `<button data-v="${w}" aria-pressed="${w === (g ? g.cfg.weeks : 36)}">${w} weeks</button>`).join('')}</div></div>
+      <div class="grp"><span>Shoppers</span><div class="seg" id="gd">${['step', 'random'].map(k => `<button data-v="${k}" aria-pressed="${k === (g ? g.cfg.kind : 'step')}">${k === 'step' ? 'Classic (a surprise)' : 'Random'}</button>`).join('')}</div></div>
+      <div class="grp"><label for="mates" style="font-weight:600;font-size:14px;display:block;margin-bottom:6px">Your teammates order like</label><select id="mates">${['human', 'calm', 'panic'].map(k => `<option value="${k}">${POL[k].n}</option>`).join('')}</select></div>
+      <button class="btn pri" id="go" style="width:100%">Start the game</button>
+      <p class="note">Your goal: the lowest cost for your company. Holding a case costs $0.50 a week; a case you owe but can't ship costs $1 a week. Orders take two weeks to reach your supplier, and its beer takes two more weeks to reach you.</p>`;
+    const pick = (id, attr) => $('#panel').querySelectorAll(`#${id} button`).forEach(b => b.onclick = () => { $('#panel').querySelectorAll(`#${id} button`).forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    pick('role'); pick('gw'); pick('gd');
+    $('#go').onclick = () => { const v = id => $('#panel').querySelector(`#${id} button[aria-pressed=true]`).dataset.v;
+      startGame(+v('role'), +v('gw'), v('gd'), $('#mates').value); };
+    return;
+  }
+  const x = SIM.tiers[g.role], hist = x.inc.slice(Math.max(0, SIM.t - 8), SIM.t + 1), mx = Math.max(1, ...hist);
+  $('#panel').innerHTML = `<h3>Your desk</h3>
+    <p class="note" style="margin-top:0">Orders you received, last ${hist.length} weeks:</p>
+    <div style="display:flex;align-items:flex-end;gap:4px;height:70px">${hist.map(v => `<div title="${v}" style="flex:1;background:var(--s${g.role + 1});height:${Math.max(3, v / mx * 100)}%;border-radius:4px 4px 0 0"></div>`).join('')}</div>
+    <div style="display:flex;gap:4px;font-size:12px;color:var(--mute)">${hist.map(v => `<span style="flex:1;text-align:center">${v}</span>`).join('')}</div>
+    <div class="kv" style="margin-top:12px"><span>In stock</span><b>${fmt(x.inv)}</b><span>Unfilled orders</span><b class="${x.bl ? 'bad' : ''}">${fmt(x.bl)}</b><span>On order, not yet here</span><b>${fmt(x.SL)}</b><span>Your cost so far</span><b>${money(x.cost.reduce((p, v) => p + v, 0))}</b></div>
+    <p class="note">Tip from Sterman's experiments: before ordering, add up what is already on its way. Most players forget it and order far too much.</p>`;
+}
+function renderPlayResults() {
+  const g = S.game;
+  if (!g) { $('#results').innerHTML = `<div class="hiddenNote"><h2 class="find" style="color:var(--ink)">Can you keep the beer flowing?</h2><p>Pick a role and start. The charts of how the whole chain behaved unlock when the game ends.</p></div>`; return; }
+  if (!g.done) { $('#results').innerHTML = `<div class="hiddenNote"><p class="wk" style="color:var(--ink)">Week ${SIM.t + 1} of ${SIM.T}</p><p>Charts unlock when the game ends, so you can't peek at what shoppers are doing.</p></div>`; return; }
+  const st = ST, me = st.tiers[g.role];
+  const ghost = runAll({...g.cfg, pol:g.cfg.pol.map((p, i) => i === g.role ? 'calm' : p)}), gst = stats(ghost);
+  const better = me.cost <= gst.tiers[g.role].cost;
+  const best = g.prevBest;
+  $('#results').innerHTML = `<div class="debrief"><h2 class="find">You ran the ${TIERS[g.role].toLowerCase()} for ${money(me.cost)}</h2>
+    <p class="sub" style="margin-bottom:8px">A disciplined player in your seat, facing the same shoppers and teammates, would have spent ${money(gst.tiers[g.role].cost)}${better ? '. You beat the rule. Nicely done.' : '.'} The whole chain cost ${money(st.total)}.${best != null ? ` Your best before this as the ${TIERS[g.role].toLowerCase()}: ${money(best)}.` : ''}</p>
+    <p class="note" style="margin:0">${me.ratio != null ? `Your orders swung ${x1(me.ratio)}× as much as what shoppers bought. ` : ''}Shoppers ${g.cfg.kind === 'step' ? 'bought 4 cases a week, then 8 from week 5 on. That one change is all that happened downstream.' : 'bought around 8 cases a week, give or take.'}</p></div>
+    ${chartsHtml(st, null, true)}`;
+  drawCharts();
+}
+function loadBest() { try { return JSON.parse(localStorage.getItem('bullwhip-best') || '{}'); } catch (e) { return {}; } }
+function saveBest(b) { try { localStorage.setItem('bullwhip-best', JSON.stringify(b)); } catch (e) {} }
+
+/* ---------- Learn ---------- */
+const CAUSES = [
+  {h:'Reading orders as demand', p:'Each company forecasts from the orders it receives, which already carry the panic of the company below.', f:'Fix: share point-of-sale data so everyone forecasts from real sales.', set:{kind:'step', pol:'human'}},
+  {h:'Forgetting the pipeline', p:'Players see an empty shelf and order again, forgetting the beer they ordered last week. Then it all arrives at once.', f:'Fix: count everything on order. Try the disciplined rule.', set:{kind:'step', pol:'panic'}},
+  {h:'Order batching', p:'Ordering once a month in big lots turns a steady flow into lumps the supplier must chase.', f:'Fix: smaller, more frequent orders and cheaper ordering.', set:{kind:'flat', pol:'calm', batch:true}},
+  {h:'Price promotions', p:'A deal makes the retailer buy weeks of stock at once, then nothing. The factory sees a boom and a bust that shoppers never caused.', f:'Fix: everyday low prices.', set:{kind:'flat', pol:'calm', promo:true}},
+  {h:'Shortage gaming', p:'When a supplier runs short, customers order extra to get their share, then cancel once supply recovers.', f:'Fix: ration by past sales, not by orders.', set:{kind:'step', pol:'human', gaming:true}},
+];
+$('#causes').innerHTML = CAUSES.map((c, k) => `<div class="cause"><h3>${c.h}</h3><p>${c.p}</p><p class="fix">${c.f}</p><button class="btn" data-c="${k}">Try it</button></div>`).join('');
+document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
+  const c = CAUSES[+b.dataset.c].set;
+  Object.assign(S.exp, {kind:c.kind, pol:[0, 1, 2, 3].map(() => c.pol), batch:!!c.batch, promo:!!c.promo, gaming:!!c.gaming, share:false, short:false});
+  S.pin = null; setMode('exp'); rerun();
+  $('#boardBand').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+});
+
+/* ---------- Mode, saving ---------- */
+function setMode(m) {
+  S.mode = m; stopPlay();
+  $('#mExp').setAttribute('aria-pressed', m === 'exp'); $('#mPlay').setAttribute('aria-pressed', m === 'play');
+  if (m === 'exp') { rerun(true); return; }
+  if (S.game) { replayGame(); if (S.game.done) ST = stats(SIM); }
+  else SIM = newSim({kind:'step', weeks:36, seed:1, pol:['human', 'human', 'human', 'human'], h:.5, b:1});   // an idle chain at rest until a game starts
+  renderPlay(); save();
+}
+$('#mExp').onclick = () => setMode('exp');
+$('#mPlay').onclick = () => setMode('play');
+function snap() { return JSON.parse(JSON.stringify({mode:S.mode, exp:S.exp, week:S.week, game:S.game})); }
+function save() { try { sessionStorage.setItem('bullwhip-state', JSON.stringify(snap())); } catch (e) {} }
+window.claude?.hot?.snapshot?.(() => snap());
+function start(data) {
+  let d = data && Object.keys(data).length ? data : null;
+  if (!d) try { d = JSON.parse(sessionStorage.getItem('bullwhip-state') || 'null'); } catch (e) {}
+  if (d) { if (d.exp) Object.assign(S.exp, d.exp); if (d.game) S.game = d.game; S.week = d.week ?? null; }
+  if (d && d.mode === 'play') setMode('play'); else { S.mode = 'exp'; rerun(S.week != null); }
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
