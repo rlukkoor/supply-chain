@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reorder Planner</title>
+<meta name="description" content="Decide what to order this week, how much, and why. Learns lead times, forecasts demand, and works within your budget.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 2v28M27 2v28' stroke='%231f5bb8' stroke-width='4'/%3E%3Cpath d='M5 12h22M5 24h22' stroke='%23d9570f' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#edf0f3;--surface:#fff;--sunk:#f5f7f9;--ink:#16202c;--soft:#526072;--line:#d5dbe2;--blue:#1f5bb8;--blue2:#9dbbe6;--beam:#d9570f;--on:#fff;--bad:#b3261e;--good:#1c7441;--grid:#e3e8ed}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#12181f;--surface:#1b222b;--sunk:#222b35;--ink:#e9eef4;--soft:#a3b0bf;--line:#35404d;--blue:#5b93ea;--blue2:#34537f;--beam:#d9682a;--on:#0c1117;--bad:#ff8f85;--good:#6cc690;--grid:#2b3540}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--beam);outline-offset:2px}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(2rem,4.6vw,3.3rem);font-weight:700;max-width:24ch}
+h2{font-size:1.6rem;font-weight:700}h3{font-size:1.25rem;font-weight:600}
+p{margin:.5em 0;max-width:72ch}.soft{color:var(--soft)}.sm{font-size:.9rem}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+/* the header is a rack: blue uprights, orange beam */
+header{background:var(--surface);border-bottom:6px solid var(--beam)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:end;gap:4px 28px;padding-top:14px}
+.brand{font:700 1.45rem/1 "Barlow Condensed","Arial Narrow",sans-serif;padding:0 0 13px;margin-right:auto}
+.brand small{display:block;font:400 .88rem/1.3 Barlow,system-ui,sans-serif;color:var(--soft);margin-top:4px}
+nav{display:flex;gap:2px;overflow-x:auto;max-width:100%;scrollbar-width:none}
+nav a{color:var(--soft);text-decoration:none;font-weight:500;padding:9px 13px 11px;white-space:nowrap}
+nav a:hover{color:var(--ink)}nav a[aria-current]{background:var(--beam);color:#fff;font-weight:600}
+@media (prefers-color-scheme:dark){nav a[aria-current]{color:#0c1117}}
+nav a:focus-visible{outline-offset:-3px;outline-color:var(--blue)}
+main.wrap{padding-top:34px;padding-bottom:80px}
+.bar{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:end;margin:26px 0 14px}
+.bar label,.set label{display:block;font-size:.9rem;color:var(--soft)}
+input[type=text],input[type=number],input[type=search],select{background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:7px 9px;min-height:40px}
+input[type=number]{width:7.5em}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--blue)}
+.btn{background:var(--surface);border:1.5px solid var(--blue);color:var(--blue);font-weight:600;border-radius:3px;padding:8px 15px;min-height:40px;cursor:pointer}
+.btn:hover{background:var(--sunk)}.btn.main{background:var(--blue);color:var(--on)}.btn.main:hover{filter:brightness(1.1)}
+.link{background:none;border:0;padding:0;color:var(--blue);text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}
+.push{margin-left:auto}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:3px;overflow:hidden;background:var(--surface)}
+.seg button{border:0;background:none;padding:8px 13px;min-height:38px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
+.seg button:focus-visible{outline-offset:-3px}
+details.set{background:var(--surface);padding:12px 16px;margin:0 0 20px}details.set summary{cursor:pointer;font-weight:500}
+.set .in{display:flex;flex-wrap:wrap;gap:14px 24px;padding-top:12px;align-items:end}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.9rem;color:var(--soft);margin:0 0 12px}
+.key i{display:inline-block;width:18px;height:10px;margin-right:6px}.key .t{width:2px;height:15px;background:var(--ink);vertical-align:-3px}
+.sup{background:var(--surface);margin-bottom:10px;border-left:6px solid var(--blue)}
+.sup>button{display:grid;grid-template-columns:18px minmax(0,1.3fr) minmax(0,1.6fr) auto;gap:4px 14px;align-items:center;width:100%;background:none;border:0;text-align:left;padding:14px 18px;cursor:pointer}
+.sup>button:focus-visible{outline-offset:-3px}
+.sup .nm{font:600 1.3rem/1.15 "Barlow Condensed","Arial Narrow",sans-serif}.sup .amt{font-weight:600;font-size:1.1rem;text-align:right}
+.chev{width:9px;height:9px;border-right:2px solid var(--soft);border-bottom:2px solid var(--soft);transform:rotate(-45deg);transition:transform .15s}[aria-expanded=true] .chev{transform:rotate(45deg)}
+.row{display:grid;grid-template-columns:20px minmax(0,1.5fr) minmax(0,1.5fr) 88px 100px 92px;gap:4px 18px;align-items:center;padding:11px 18px;border-top:1px solid var(--line)}
+.row.off{opacity:.55}.row.head{font-size:.88rem;color:var(--soft);padding-block:7px}.r{text-align:right}
+.row .why{font-size:.9rem;color:var(--soft);line-height:1.35}.row input[type=number]{width:88px;text-align:right;min-height:38px}
+.row .link{font-weight:600;color:var(--ink);text-decoration-color:var(--line)}.row .link:hover{text-decoration-color:currentColor}
+.gauge{position:relative;height:16px;background:var(--sunk);display:flex;gap:2px;margin:3px 0}
+.gauge i{height:100%;min-width:0}.gauge b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.oh{background:var(--blue)}.co{background:var(--blue2)}.od{background:var(--beam)}
+.warn{color:var(--bad);font-weight:500}.okc{color:var(--good);font-weight:500}
+.tw{overflow-x:auto;background:var(--surface)}
+table{border-collapse:collapse;width:100%}th,td{padding:9px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;color:var(--soft);font-size:.9rem;white-space:nowrap}th button{all:unset;cursor:pointer}th button:hover{color:var(--ink)}th button:focus-visible{outline:3px solid var(--beam)}
+td.n,th.n{text-align:right;white-space:nowrap}tr:last-child td{border-bottom:0}
+.panel{background:var(--surface);padding:22px 24px;margin:18px 0}
+.mx{display:grid;grid-template-columns:minmax(76px,auto) repeat(3,minmax(0,1fr));gap:4px;margin:22px 0}
+.mx>div{background:var(--surface);padding:13px 15px}.mx .h{background:none;padding:6px 10px;align-self:center}.mx input{width:5em;font-weight:600}
+dialog{border:0;padding:0;margin:0 0 0 auto;height:100dvh;max-height:none;width:min(680px,100vw);max-width:none;background:var(--surface);color:var(--ink);border-left:6px solid var(--blue)}
+dialog::backdrop{background:rgb(10 18 30/.5)}
+dialog .in{padding:22px 26px 50px}dialog .top{display:flex;gap:16px;align-items:start;justify-content:space-between}
+.steps{list-style:none;padding:0;margin:12px 0}.steps li{display:grid;grid-template-columns:1fr auto;gap:2px 20px;padding:9px 0;border-top:1px solid var(--line)}.steps li span{grid-column:1;font-size:.92rem;color:var(--soft)}.steps li b{font-weight:600;grid-row:1;grid-column:2}
+.steps li.sum{border-top:2px solid var(--ink)}
+svg.ch{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y}svg.ch text{font:13px Barlow,system-ui,sans-serif;fill:var(--soft)}svg.ch .st{fill:var(--ink);font-weight:600}
+figure{margin:22px 0 0}figcaption{font-weight:600;margin-bottom:6px}
+#tip{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--surface);padding:7px 10px;font-size:.88rem;line-height:1.35;border-radius:3px;max-width:240px;display:none;white-space:pre-line}
+.drop{border:2px dashed var(--line);background:var(--surface);padding:34px 20px;text-align:center;margin:18px 0}.drop.over{border-color:var(--beam)}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:10px 18px;border-radius:3px;z-index:9}
+.err{border-left:6px solid var(--bad)}.sec{margin-top:40px}
+progress{width:min(360px,100%);accent-color:var(--blue)}
+@media (max-width:760px){
+ .wrap{padding-inline:14px}main.wrap{padding-top:24px}.push{margin-left:0}
+ .row.head{display:none}.row{grid-template-columns:20px minmax(0,1fr) 92px;padding:13px 14px}.row>.g{grid-column:2/4}.row>.rk{grid-column:2;text-align:left}.row>.q{grid-column:3;grid-row:1}.row>.ct{grid-column:3;text-align:right}
+ .sup>button{grid-template-columns:14px minmax(0,1fr) auto;padding:13px 14px}.sup .meta{grid-column:2/4;grid-row:2}
+ .mx{grid-template-columns:repeat(3,minmax(0,1fr))}.mx .h{display:none}.mx>div{padding:10px}.panel{padding:18px 15px}dialog .in{padding:18px 16px 40px}
+}
+.only-s{display:none}@media (max-width:760px){.only-s{display:inline}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="brand">Reorder Planner<small id="who"></small></div>
+<nav aria-label="Sections"><a href="#week">This week</a><a href="#items">All items</a><a href="#targets">Service targets</a><a href="#proof">Does it work?</a><a href="#checks">Data checks</a><a href="#data">Your data</a></nav></div></header>
+<main class="wrap" id="app"><p>Building the sample company.</p></main>
+<dialog id="dlg" aria-labelledby="dt"></dialog><div id="tip" role="status"></div>
+<script id="engine">
+/* Reorder Planner engine. Pure functions, no DOM, so it can be tested in Node. */
+const RP = (() => {
+  // ---------- random numbers (seeded, so the sample company is identical on every load) ----------
+  const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const hash = (a, b) => { let h = Math.imul(a + 1, 2654435761) ^ Math.imul(b + 7, 1597334677); h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+  const normal = r => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+  const poisson = (r, m) => { if (m <= 0) return 0; if (m > 40) return Math.max(0, Math.round(m + Math.sqrt(m) * normal(r))); const L = Math.exp(-m); let k = 0, p = r(); while (p > L) { k++; p *= r(); } return k; };
+
+  // ---------- dates as whole day numbers ----------
+  const DAY = 864e5;
+  const toDay = s => {
+    s = String(s || '').trim(); let y, m, d, x;
+    if ((x = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s))) [, y, m, d] = x;
+    else if ((x = /^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?:\s|$)/.exec(s))) { [, m, d, y] = x; if (y.length === 2) y = '20' + y; }
+    else return null;
+    const t = Date.UTC(+y, +m - 1, +d), c = new Date(t);
+    return c.getUTCMonth() === +m - 1 && c.getUTCDate() === +d ? t / DAY : null;
+  };
+  const iso = n => new Date(n * DAY).toISOString().slice(0, 10);
+  const dow = n => new Date(n * DAY).getUTCDay();
+
+  // ---------- probability ----------
+  const erf = x => { const t = 1 / (1 + .3275911 * Math.abs(x)); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; };
+  const cdf = z => .5 * (1 + erf(z / Math.SQRT2));
+  const pdf = z => Math.exp(-z * z / 2) / 2.5066282746;
+  const zFor = p => { let a = -6, b = 6; for (let i = 0; i < 50; i++) { const m = (a + b) / 2; cdf(m) < p ? a = m : b = m; } return (a + b) / 2; };
+  const zc = new Map(); const z = p => { if (!zc.has(p)) zc.set(p, zFor(p)); return zc.get(p); };
+  // Slow sellers use a negative binomial (whole units, long right tail). Fast sellers use a normal.
+  const SLOW = 60;
+  function nb(m, v, visit) {
+    v = Math.max(v, m * 1.02 + 1e-9); const r = m * m / (v - m), q = m / (r + m);
+    let pk = Math.exp(r * Math.log(r / (r + m))), F = pk;
+    for (let k = 0; k < 20000; k++) { if (visit(k, F)) return; pk *= (k + r) / (k + 1) * q; F += pk; }
+  }
+  function quantile(p, m, v) {
+    if (m <= 0) return 0;
+    if (m >= SLOW) return Math.max(m, Math.ceil(m + z(p) * Math.sqrt(v)));
+    let out = 0; nb(m, v, (k, F) => { out = k; return F >= p; }); return out;
+  }
+  // Expected units short if demand has mean m, variance v, and x units are available.
+  function shortage(m, v, x) {
+    if (m <= 0) return 0; if (x <= 0) return m - x;
+    if (m >= SLOW) { const s = Math.sqrt(v), k = (x - m) / s; return Math.max(0, s * (pdf(k) - k * (1 - cdf(k)))); }
+    let e = m; nb(m, v, (k, F) => { if (k >= x) return true; e -= Math.max(0, 1 - F) * Math.min(1, x - k); return false; }); return Math.max(0, e);
+  }
+
+  // ---------- calendar effects learned across the whole catalog ----------
+  const PROMO = 1, OUT = 2;
+  function weekdayShape(data, end) {
+    const w = Array(7).fill(0), n = Array(7).fill(0);
+    for (const it of data.items) { let tot = 0, c = 0; const a = Math.max(it.first, end - 364); for (let i = a; i < end; i++) if (!it.f[i]) { tot += it.s[i]; c++; } if (!tot) continue; const m = tot / c; for (let i = a; i < end; i++) if (!it.f[i]) { const d = dow(data.start + i); w[d] += it.s[i] / m; n[d]++; } }
+    const r = w.map((x, i) => n[i] ? x / n[i] : 1), avg = r.reduce((a, b) => a + b, 0) / 7 || 1;
+    return r.map(x => x / avg);
+  }
+  function seasonShape(data, end) {
+    const out = {}, years = Math.floor(end / 364);
+    const cats = [...new Set(data.items.map(i => i.cat))];
+    for (const c of cats) {
+      const sum = Array(12).fill(0), n = Array(12).fill(0); let used = 0;
+      if (years >= 1) for (const it of data.items) {
+        const a = end - years * 364; if (it.cat !== c || it.first > a + 14) continue;
+        const cap = spikeCap(it, end); let tot = 0, k = 0; for (let i = a; i < end; i++) if (!it.f[i]) { tot += Math.min(it.s[i], cap); k++; }
+        if (tot < 100 || k < 200) continue; used++;
+        const m = tot / k, w = Math.min(1, tot / 1000);
+        for (let i = a; i < end; i++) if (!it.f[i]) { const mo = new Date((data.start + i) * DAY).getUTCMonth(); sum[mo] += Math.min(it.s[i], cap) / m * w; n[mo] += w; }
+      }
+      if (used < 5) { out[c] = null; continue; }
+      const r = sum.map((x, i) => n[i] ? x / n[i] : 1), avg = r.reduce((a, b) => a + b, 0) / 12;
+      out[c] = r.map(x => Math.max(.1, x / avg));
+    }
+    return out;
+  }
+  // Month factors are joined with straight lines between month middles, so there are no cliffs on the 1st.
+  function seasonAt(shape, day) {
+    if (!shape) return 1; const d = new Date(day * DAY), m = d.getUTCMonth(), p = d.getUTCDate() / 30.4 - .5;
+    const o = p < 0 ? (m + 11) % 12 : (m + 1) % 12, k = Math.abs(p); return shape[m] * (1 - k) + shape[o] * k;
+  }
+  // A single day this far above normal is treated as a one time bulk order.
+  function spikeCap(it, end) {
+    const nz = []; let tot = 0; const a = Math.max(it.first, end - 730); for (let i = a; i < end; i++) { tot += it.s[i]; if (it.s[i] > 0 && !it.f[i]) nz.push(it.s[i]); }
+    if (nz.length < 8) return Infinity; nz.sort((x, y) => x - y);
+    const q = p => nz[Math.floor(p * (nz.length - 1))], med = q(.5), q3 = q(.75), iqr = q3 - q(.25);
+    return Math.max(8 * med, q3 + 8 * iqr, 10 * tot / Math.max(1, end - a), 12);
+  }
+
+  // ---------- weekly history with bad days removed ----------
+  function weekly(data, it, end, wd, cap) {
+    const y = []; let lift = 0;
+    for (let e = end; e - 7 >= it.first; e -= 7) {
+      let s = 0, w = 0, c = 0;
+      for (let i = e - 7; i < e; i++) { if (it.f[i] || it.s[i] > cap) continue; s += it.s[i]; w += wd[dow(data.start + i)]; c++; }
+      y.push(c >= 3 && w > 1.5 ? s / w * 7 : null);
+    }
+    y.reverse();
+    // average extra units a day from promos over the past year, so promos are planned for without inflating the base
+    const a = Math.max(it.first, end - 364); let base = 0, bn = 0, pr = 0, pn = 0;
+    for (let i = a; i < end; i++) { if (it.f[i] & OUT) continue; if (it.f[i] & PROMO) { pr += it.s[i]; pn++; } else if (it.s[i] <= cap) { base += it.s[i]; bn++; } }
+    if (pn && bn) lift = Math.max(0, pr - pn * base / bn) / Math.max(182, end - a);
+    return { y, lift };
+  }
+
+  // ---------- forecasting: five simple methods, judged on past accuracy ----------
+  const METHODS = { avg: '13 week average', ses: 'Smoothed average', trend: 'Damped trend', season: 'Seasonal smoothing', slow: 'Slow seller method' };
+  // Runs a method through y. Returns the forecast state after each week: level, trend.
+  function run(kind, y, idx) {
+    const n = y.length, L = new Float64Array(n), T = new Float64Array(n); let l = null, t = 0;
+    if (kind === 'avg') { for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = i; j >= 0 && j > i - 13; j--) if (y[j] != null) { s += y[j]; c++; } L[i] = c ? s / c : (i ? L[i - 1] : 0); } return { L, T }; }
+    if (kind === 'slow') { let sz = null, gap = null, q = 1; for (let i = 0; i < n; i++) { if (y[i] != null) { if (y[i] > 0) { if (sz == null) { sz = y[i]; gap = q; } else { sz += .15 * (y[i] - sz); gap += .15 * (q - gap); } q = 1; } else q++; } L[i] = sz == null ? 0 : (1 - .075) * sz / Math.max(gap, q > 4 * gap ? q / 2 : gap); } return { L, T }; }
+    let c = 0;
+    for (let i = 0; i < n; i++) {
+      if (y[i] != null) {
+        const v = kind === 'season' ? y[i] / idx[i] : y[i];
+        c++; const a = Math.max(.2, 1 / c);
+        if (l == null) l = v; else if (kind === 'trend') { const p = l + .95 * t, nl = p + a * (v - p); t = .95 * t + (c > 4 ? .06 : 0) * (nl - l - .95 * t); l = nl; } else l += a * (v - l);
+      } else if (kind === 'trend' && l != null) { l += .95 * t; t *= .95; }
+      L[i] = l == null ? 0 : l; T[i] = t;
+    }
+    return { L, T };
+  }
+  const damp = h => { let s = 0, p = 1; for (let i = 1; i <= h; i++) { p *= .95; s += p; } return s; };
+  const DS = Array.from({ length: 80 }, (_, h) => damp(h));
+  function weekAhead(kind, l, t, h, si) { return Math.max(0, kind === 'trend' ? l + t * DS[Math.min(h, 79)] : kind === 'season' ? l * si : l); }
+  function fit(kind, y, idx, h) {
+    const st = run(kind, y, idx), n = y.length; let se = 0, c = 0, s1 = 0, c1 = 0;
+    for (let o = Math.max(6, n - 40); o < n; o++) { // forecast made after week o-1
+      let f = 0, a = 0, k = 0;
+      for (let j = 0; j < h && o + j < n; j++) { if (y[o + j] == null) continue; const fc = weekAhead(kind, st.L[o - 1], st.T[o - 1], j + 1, idx[o + j]); f += fc; a += y[o + j]; k++; if (j === 0) { s1 += (y[o] - fc) ** 2; c1++; } }
+      if (o + h <= n && k >= Math.max(1, h * .6)) { se += ((f - a) / k * h) ** 2; c++; }
+    }
+    return { kind, l: st.L[n - 1] || 0, t: st.T[n - 1] || 0, msH: c ? se / c : null, ms1: c1 ? s1 / c1 : null, c, c1 };
+  }
+
+  // Everything about one item that does not depend on service targets.
+  function study(data, it, end, ctx, L, sdL, R, cache) {
+    const cap = cache.cap ?? (cache.cap = spikeCap(it, end));
+    const { y, lift } = weekly(data, it, end, ctx.wd, cap), shape = ctx.season[it.cat], n = y.length;
+    const idx = new Float64Array(n); for (let i = 0; i < n; i++) idx[i] = seasonAt(shape, data.start + end - (n - i) * 7 + 3);
+    const H = L + R, h = Math.min(14, Math.max(1, Math.round(H / 7)));
+    let best;
+    if (cache.kind) best = fit(cache.kind, y, idx, h);
+    else {
+      const recent = y.slice(-52).filter(v => v != null), zero = recent.length ? recent.filter(v => v === 0).length / recent.length : 1;
+      const kinds = zero > .3 ? ['slow', 'avg'] : ['ses', 'avg', 'trend', ...(shape && n >= 52 ? ['season'] : [])];
+      const fits = kinds.map(k => fit(k, y, idx, h)); best = fits[0];
+      for (const f of fits.slice(1)) if (f.msH != null && best.msH != null && f.c >= 8 && f.msH < best.msH * .94) best = f; // must clearly win
+      cache.kind = best.kind; cache.scores = fits.map(f => ({ kind: f.kind, err: f.msH == null ? null : Math.sqrt(f.msH) }));
+    }
+    const daily = i => { const wk = Math.floor(i / 7) + 1; return weekAhead(best.kind, best.l, best.t, wk, best.kind === 'season' ? seasonAt(shape, data.start + end + i) : 1) / 7 + lift; };
+    const cum = days => { const w = Math.floor(days); let s = 0; for (let i = 0; i < w; i++) s += daily(i); return s + (days - w) * daily(w); };
+    const mL = cum(L), mP = cum(H), d = mP / H, wkMean = d * 7;
+    let v1 = best.ms1 ?? 0; if (best.c1 < 6) v1 = Math.max(v1, (.5 * wkMean) ** 2, wkMean);
+    const flat = v1 * H / 7, emp = best.msH == null || best.c < 8 ? flat : best.msH * H / (7 * h);
+    const vF = Math.max(.5 * flat + .5 * emp, mP), vLT = d * d * sdL * sdL;
+    return { kind: best.kind, scores: cache.scores, y, lift, daily, cum, mL, mP, d, vF, vLT, v: vF + vLT, vL: vF * L / H + vLT, L, sdL, R, H, cap, thin: n < 8 };
+  }
+
+  // ---------- supplier lead times learned from receipts ----------
+  function leadTimes(data, before = Infinity) {
+    const g = {}; const sup = {}; for (const it of data.items) sup[it.sku] = it.sup;
+    for (const o of data.orders) if (o.received != null && o.received < before && sup[o.sku] != null) (g[sup[o.sku]] ||= []).push(o.received - o.placed);
+    const out = {};
+    for (const [s, q] of Object.entries(data.suppliers)) {
+      const a = g[s] || []; let mean = q.quoted, sd = q.quoted * .2, learned = false;
+      if (a.length >= 8) { mean = a.reduce((x, y) => x + y, 0) / a.length; sd = Math.sqrt(a.reduce((x, y) => x + (y - mean) ** 2, 0) / (a.length - 1)); learned = true; }
+      out[s] = { quoted: q.quoted, mean: Math.max(1, mean), sd, n: a.length, learned, sample: a };
+    }
+    return out;
+  }
+
+  // ---------- segmentation ----------
+  function segment(data, end) {
+    const rows = data.items.map(it => {
+      const a = Math.max(it.first, end - 364); let u = 0; for (let i = a; i < end; i++) u += it.s[i];
+      const w = []; for (let e = end; e - 7 >= a; e -= 7) { let s = 0, ok = 0; for (let i = e - 7; i < e; i++) if (!(it.f[i])) { s += it.s[i]; ok++; } if (ok >= 5) w.push(s / ok * 7); }
+      const m = w.reduce((x, y) => x + y, 0) / (w.length || 1), sd = Math.sqrt(w.reduce((x, y) => x + (y - m) ** 2, 0) / (w.length || 1));
+      return { it, rev: u * it.price, units: u, cv: m ? sd / m : 9 };
+    });
+    const tot = rows.reduce((a, r) => a + r.rev, 0) || 1; let c = 0; const out = {};
+    for (const r of [...rows].sort((a, b) => b.rev - a.rev)) { const abc = c < .8 * tot && r.rev > 0 ? 'A' : c < .95 * tot && r.rev > 0 ? 'B' : 'C'; c += r.rev; out[r.it.sku] = { abc, xyz: r.cv < .5 ? 'X' : r.cv < 1 ? 'Y' : 'Z', rev: r.rev, units: r.units, cv: r.cv }; }
+    return out;
+  }
+
+  const DEFAULTS = { review: 7, orderCost: 12, holding: 22, budget: null, topUp: true, targets: { AX: 98, AY: 97, AZ: 95, BX: 96, BY: 95, BZ: 92, CX: 93, CY: 90, CZ: 85 } };
+  const usableCost = it => it.cost > 0 && it.cost < it.price ? it.cost : it.pack > 1 && it.cost / it.pack < it.price && it.cost / it.pack > it.price * .15 ? it.cost / it.pack : it.price > 0 ? it.price * .6 : Math.max(it.cost, .01);
+  const eoq = (d, cost, S, R) => { const q = Math.sqrt(2 * S.orderCost * d * 365 / (Math.max(.01, S.holding / 100) * cost)); return Math.min(Math.max(q, d * R), Math.max(1, d * 180)); };
+  // The order covers the days an average order would last, using the forecast for those days, so seasonal items are not overbought.
+  const cover = (st, Q) => st.d > 0 ? Math.max(0, st.cum(st.H + Math.min(180, Q / st.d)) - st.mP) : 0;
+  const roundUp = (q, it) => Math.ceil(Math.max(q, it.moq) / it.pack - 1e-9) * it.pack;
+
+  // ---------- today's plan ----------
+  function prepare(data, S) {
+    const end = data.days, ctx = { wd: weekdayShape(data, end), season: seasonShape(data, end) }, lt = leadTimes(data), seg = segment(data, end);
+    const open = {}; for (const o of data.orders) if (o.received == null) (open[o.sku] ||= []).push(o);
+    const items = data.items.map(it => {
+      const l = lt[it.sup], st = study(data, it, end, ctx, l.mean, l.sd, S.review, {}), sg = seg[it.sku];
+      let last = -1; for (let i = end - 1; i >= it.first; i--) if (it.s[i] > 0) { last = i; break; }
+      const quiet = last < 0 ? end - it.first : end - 1 - last;
+      const ghost = [], good = [];
+      for (const o of open[it.sku] || []) (data.asOf - o.placed > l.mean + Math.max(3 * l.sd, 21) && data.asOf - o.due > 30 ? ghost : good).push({ ...o, eta: Math.max(data.asOf + 1, Math.round(o.placed + l.mean)) });
+      const cost = usableCost(it), dead = quiet >= 180, onHand = Math.max(0, it.onHand), coming = good.reduce((a, o) => a + o.units, 0);
+      return { it, st, seg: sg, cls: sg.abc + sg.xyz, cost, costFixed: Math.abs(cost - it.cost) > .005, margin: Math.max(0, it.price - cost), dead, quiet, ghost, good, onHand, coming, position: onHand + coming, out30: outDays(it, end, 90) };
+    });
+    return { data, ctx, lt, seg, items };
+  }
+  const outDays = (it, end, n) => { let c = 0; for (let i = Math.max(it.first, end - n); i < end; i++) if (it.f[i] & OUT) c++; return c; };
+
+  function runsOut(p, asOf, extra) {
+    let s = p.onHand; const ar = {}; for (const o of p.good) ar[o.eta - asOf] = (ar[o.eta - asOf] || 0) + o.units; if (extra) ar[extra.day] = (ar[extra.day] || 0) + extra.units;
+    const path = [s]; let out = s <= 0 ? 0 : null;
+    for (let i = 0; i < 120; i++) { s += ar[i] || 0; s -= p.st.daily(i); if (s <= 0) { if (out == null) out = i; s = 0; } path.push(s); }
+    return { out, path };
+  }
+
+  function plan(base, S) {
+    const { data } = base, R = S.review;
+    const lines = base.items.map(p => {
+      const { it, st } = p, target = (S.targets[p.cls] ?? 95) / 100;
+      const rop = p.dead ? 0 : quantile(target, st.mP, st.v), Q = p.dead ? 0 : cover(st, eoq(st.d, p.cost, S, R));
+      const line = { ...p, target, rop, safety: Math.max(0, rop - st.mP), eoq: Q, risk: 0, need: false, qty: 0, minQty: 0, status: 'ok', out: runsOut(p, data.asOf).out };
+      if (!p.dead && st.d > 0 && p.position < rop) {
+        line.need = true; line.minQty = roundUp(rop - p.position, it); line.qty = roundUp(rop - p.position + Q, it);
+        line.risk = Math.max(0, shortage(st.mP, st.v, p.position) - shortage(st.mL, st.vL, p.position)) * p.margin;
+        if (it.moq > st.d * 365 && line.qty <= roundUp(it.moq, it)) line.status = 'review'; else line.status = 'order';
+      }
+      line.full = line.qty; return line;
+    });
+    const orders = lines.filter(l => l.status === 'order');
+    // spend limit: cover the most margin at risk per dollar first, at the smallest useful quantity, then grow lines while money lasts
+    if (S.budget != null) {
+      let left = S.budget; const rank = [...orders].sort((a, b) => b.risk / (b.minQty * b.cost) - a.risk / (a.minQty * a.cost));
+      for (const l of rank) { const c = l.minQty * l.cost; if (c <= left + 1e-6) { l.qty = l.minQty; left -= c; } else { l.status = 'held'; l.qty = 0; } }
+      for (const l of rank) if (l.status === 'order') { const c = (l.full - l.qty) * l.cost; if (c <= left + 1e-6) { l.qty = l.full; left -= c; } }
+    }
+    // supplier minimums: pull forward items that would need ordering soon anyway
+    const sup = {}; for (const s in data.suppliers) sup[s] = { name: s, min: data.suppliers[s].min || 0, total: 0 };
+    for (const l of lines) if (l.status === 'order') sup[l.it.sup].total += l.qty * l.cost;
+    let spent = Object.values(sup).reduce((a, s) => a + s.total, 0);
+    if (S.topUp) for (const s of Object.values(sup)) {
+      if (!s.total || s.total >= s.min) continue;
+      const cand = lines.filter(l => l.it.sup === s.name && l.status === 'ok' && !l.dead && l.st.d > 0).map(l => ({ l, wait: (l.position - l.rop) / l.st.d })).filter(c => c.wait <= 45 && c.l.it.moq <= c.l.st.d * 180).sort((a, b) => a.wait - b.wait);
+      for (const { l } of cand) { if (s.total >= s.min) break; const q = roundUp(l.eoq, l.it), c = q * l.cost; if (S.budget != null && spent + c > S.budget) continue; l.status = 'topup'; l.qty = q; s.total += c; spent += c; }
+    }
+    return { lines, suppliers: sup, by: Object.fromEntries(lines.map(l => [l.it.sku, l])) };
+  }
+
+  // ---------- data checks ----------
+  function checks(base) {
+    const { data, lt } = base, out = { lead: [], ghost: [], negative: [], cost: [], spike: [], dead: [], moq: [], hidden: [] };
+    for (const s in lt) { const l = lt[s]; if (l.learned && l.mean > l.quoted * 1.25 && l.mean - l.quoted > 2 * l.sd / Math.sqrt(l.n)) out.lead.push({ key: s, sup: s, quoted: l.quoted, mean: l.mean, n: l.n }); }
+    for (const p of base.items) {
+      const { it, st } = p, k = { key: it.sku, p };
+      if (p.ghost.length) out.ghost.push({ ...k, units: p.ghost.reduce((a, o) => a + o.units, 0), late: data.asOf - p.ghost[0].due, value: p.ghost.reduce((a, o) => a + o.units, 0) * p.cost });
+      if (it.onHand < 0) out.negative.push({ ...k, units: it.onHand });
+      if (p.costFixed) out.cost.push({ ...k, was: it.cost, now: p.cost });
+      let big = 0, when = 0; for (let i = Math.max(it.first, data.days - 364); i < data.days; i++) if (!it.f[i] && it.s[i] > st.cap && it.s[i] > big) { big = it.s[i]; when = i; }
+      if (big) out.spike.push({ ...k, units: big, day: data.start + when, usual: st.d });
+      if (p.dead && p.onHand > 0) out.dead.push({ ...k, quiet: p.quiet, value: p.onHand * p.cost });
+      if (!p.dead && st.d > 0 && it.moq > st.d * 365) out.moq.push({ ...k, moq: it.moq, years: it.moq / (st.d * 365) });
+      if (p.out30 >= 10 && !p.dead) out.hidden.push({ ...k, days: p.out30, lost: p.out30 * st.d * p.margin });
+    }
+    out.dead.sort((a, b) => b.value - a.value); out.hidden.sort((a, b) => b.lost - a.lost); out.moq.sort((a, b) => b.years - a.years);
+    return out;
+  }
+
+  // ---------- replay of the past, without peeking ----------
+  function* replay(data, S, rule = { buffer: 21, cover: 30 }) {
+    const SCORE = 182, WARM = 91, T0 = data.days - SCORE - WARM, R = S.review;
+    if (T0 < 182) return { error: 'The replay needs at least 65 weeks of sales history.' };
+    const lt = leadTimes(data, data.start + T0), all = leadTimes(data), seg = segment(data, T0), pool = data.items.filter(it => it.first <= T0 - 56);
+    const reviews = []; for (let t = T0; t < data.days; t += R) reviews.push(t);
+    const ctxs = []; let ctx; reviews.forEach((t, i) => { if (i % Math.max(1, Math.round(28 / R)) === 0) ctx = { wd: weekdayShape(data, t), season: seasonShape(data, t) }; ctxs.push(ctx); });
+    const pre = [];
+    for (let n = 0; n < pool.length; n++) {
+      const it = pool[n], l = lt[it.sup], stats = []; let cache = {};
+      reviews.forEach((t, i) => {
+        if (i % Math.max(1, Math.round(28 / R)) === 0) cache = {};
+        const st = study(data, it, t, ctxs[i], l.mean, l.sd, R, cache); let u = 0; const a = Math.max(it.first, t - 90); for (let j = a; j < t; j++) u += it.s[j];
+        let q = true; for (let j = Math.max(it.first, t - 180); j < t && q; j++) if (it.s[j] > 0) q = false;
+        stats.push({ mP: q ? 0 : st.mP, v: st.v, d: st.d, H: st.H, cum: st.cum, avg: u / (t - a) });
+      });
+      let dem; if (it.d) dem = it.d; else { dem = Float32Array.from(it.s); for (let i = T0; i < data.days; i++) if (it.f[i] & OUT) { let s = 0, c = 0; for (let j = i - 1; j >= it.first && c < 28; j--) if (!it.f[j]) { s += it.s[j]; c++; } dem[i] = Math.max(dem[i], c ? s / c : 0); } }
+      const cost = usableCost(it); pre.push({ it, n, stats, dem, cost, margin: Math.max(0, it.price - cost), cls: seg[it.sku].abc + seg[it.sku].xyz, start: Math.ceil(stats[0].avg * (l.mean + R + 14)) });
+      if (n % 25 === 24) yield (n + 1) / pool.length;
+    }
+    const simulate = decide => {
+      const r = { demand: 0, sold: 0, lost: 0, inv: 0, lines: 0 };
+      for (const p of pre) {
+        const { it, stats, dem } = p, sample = all[it.sup].learned ? all[it.sup].sample : [all[it.sup].quoted]; let oh = p.start, on = 0; const ar = new Map(), own = new Float32Array(data.days - T0);
+        for (let t = T0, k = 0; t < data.days; t++) {
+          const a = ar.get(t); if (a) { oh += a; on -= a; ar.delete(t); }
+          if ((t - T0) % R === 0) { // decide in the morning using only yesterday and earlier
+            const q = decide(p, stats[k++], oh + on, own, t);
+            if (q > 0) { const L = Math.max(1, Math.round(sample[Math.floor(hash(p.n, t) * sample.length)])); ar.set(t + L, (ar.get(t + L) || 0) + q); on += q; if (t >= data.days - SCORE) r.lines++; }
+          }
+          const s = Math.min(oh, dem[t]); oh -= s; own[t - T0] = s;
+          if (t >= data.days - SCORE) { r.demand += dem[t] * it.price; r.sold += s * it.price; r.lost += (dem[t] - s) * p.margin; r.inv += oh * p.cost / SCORE; }
+        }
+      }
+      r.fill = r.sold / (r.demand || 1); r.hold = r.inv * S.holding / 100 * SCORE / 365; r.order = r.lines * S.orderCost; r.total = r.lost + r.hold + r.order; return r;
+    };
+    const smart = shift => (p, s, pos) => {
+      if (s.mP <= 0) return 0; const base = (S.targets[p.cls] ?? 95) / 100, t = cdf(z(base) + shift), rop = quantile(Math.round(t * 1e4) / 1e4, s.mP, s.v);
+      return pos < rop && !(p.it.moq > s.d * 365) ? roundUp(rop - pos + cover(s, eoq(s.d, p.cost, S, R)), p.it) : 0;
+    };
+    const thumb = (buffer, cover) => (p, _, pos, own, t) => {
+      // the rule averages the last 90 days of its own sales, so it is not punished for stockouts it did not cause
+      const a = Math.max(p.it.first, t - 90); let u = 0; for (let j = a; j < t; j++) u += j < T0 ? p.it.s[j] : own[j - T0];
+      const avg = u / (t - a), min = avg * (data.suppliers[p.it.sup].quoted + buffer); return avg > 0 && pos < min ? roundUp(min + avg * cover - pos, p.it) : 0;
+    };
+    const planner = simulate(smart(0)), old = simulate(thumb(rule.buffer, rule.cover));
+    const curveP = [-1, -.6, -.3, 0, .35, .8, 1.3].map(x => ({ shift: x, ...(x ? simulate(smart(x)) : planner) }));
+    const curveR = [0, 7, 14, 21, 28, 42, 56, 77].map(b => ({ buffer: b, ...simulate(thumb(b, rule.cover)) }));
+    return { planner, old, curveP, curveR, rule, items: pool.length, skipped: data.items.length - pool.length, exact: !!pool[0]?.d };
+  }
+  // Stock the rule of thumb would need to reach the planner's fill rate (null if it never does).
+  function stockAt(curve, fill) { const c = [...curve].sort((a, b) => a.inv - b.inv); for (let i = 1; i < c.length; i++) if (c[i - 1].fill <= fill && c[i].fill >= fill) return c[i - 1].inv + (c[i].inv - c[i - 1].inv) * (fill - c[i - 1].fill) / ((c[i].fill - c[i - 1].fill) || 1); return null; }
+
+  // ---------- the sample company ----------
+  const CAT = {
+    'Fasteners': { c: [3, 14], nouns: ['Hex bolt', 'Lag screw', 'Drywall screw', 'Wing nut', 'Flat washer', 'Threaded rod', 'Wall anchor', 'Machine screw', 'Carriage bolt', 'Lock nut'], v: ['M6 box', 'M8 box', 'M10 box', 'stainless pack', 'zinc pack'] },
+    'Safety gear': { c: [4, 45], nouns: ['Nitrile gloves', 'Cut resistant gloves', 'Safety glasses', 'Hard hat', 'Hi vis vest', 'Ear muffs', 'Dust mask', 'Knee pads', 'Face shield', 'First aid refill'], v: ['small', 'medium', 'large', 'XL', 'bulk pack'] },
+    'Tapes and adhesives': { c: [2, 22], nouns: ['Duct tape', 'Masking tape', 'Electrical tape', 'Packing tape', 'Double sided tape', 'Construction adhesive', 'Silicone sealant', 'Epoxy kit', 'Thread sealant', 'Spray adhesive'], v: ['narrow', 'standard', 'wide', 'heavy duty', 'case'] },
+    'Janitorial': { c: [4, 38], nouns: ['Trash liners', 'Paper towels', 'Floor cleaner', 'Glass cleaner', 'Mop head', 'Push broom', 'Hand soap refill', 'Disinfectant wipes', 'Shop towels', 'Degreaser'], v: ['small', 'standard', 'large', 'concentrate', 'case'] },
+    'Lighting': { c: [5, 60], nouns: ['LED tube', 'LED bulb', 'Work light', 'Exit sign', 'Flashlight', 'Headlamp', 'High bay lamp', 'Motion sensor', 'Emergency light', 'Extension cord'], v: ['warm', 'daylight', 'compact', 'high output', 'twin pack'] },
+    'Air filters and cooling': { c: [6, 85], peak: 6.6, amp: .75, nouns: ['Pleated filter', 'HEPA filter', 'Box fan', 'Pedestal fan', 'Coil cleaner', 'Condensate pump', 'Cooling towel', 'Evaporative pad', 'Fan belt', 'Duct mesh'], v: ['16 inch', '20 inch', '24 inch', 'premium', 'case'] },
+    'Winter supplies': { c: [6, 70], peak: 12.2, amp: .9, nouns: ['Ice melt', 'Snow shovel', 'Pipe insulation', 'Space heater', 'Thermal gloves', 'Hand warmers', 'Ice scraper', 'Traction mat', 'Door draft seal', 'Heat cable'], v: ['small', 'standard', 'large', 'heavy duty', 'pallet pack'] },
+    'Grounds and outdoor': { c: [5, 75], peak: 4.6, amp: .7, nouns: ['Leaf rake', 'Garden hose', 'Pruning shears', 'Weed barrier', 'Sprinkler head', 'Trimmer line', 'Wheelbarrow tire', 'Round shovel', 'Hose nozzle', 'Tarp'], v: ['light', 'standard', 'heavy duty', 'pro', 'multipack'] },
+    'Hand tools': { c: [8, 95], nouns: ['Claw hammer', 'Tape measure', 'Utility knife', 'Adjustable wrench', 'Screwdriver set', 'Pliers', 'Socket set', 'Level', 'Hacksaw', 'Hex key set'], v: ['compact', 'standard', 'pro', 'insulated', 'long reach'] },
+    'Packaging': { c: [3, 48], peak: 11.4, amp: .4, nouns: ['Corrugated box', 'Bubble roll', 'Stretch wrap', 'Poly mailer', 'Packing paper', 'Shipping label', 'Foam sheet', 'Strapping kit', 'Kraft tube', 'Void fill'], v: ['small', 'medium', 'large', 'extra large', 'bundle'] }
+  };
+  const SUP = [ // quoted days, true days, spread, minimum order, categories
+    ['Alder Industrial', 7, 7.5, 1.5, 750, 'Fasteners'], ['Pinecrest Fastening', 38, 39, 5, 3000, 'Fasteners'], ['Marlowe Safety', 10, 10.5, 2, 1000, 'Safety gear'], ['Quayside Imports', 42, 55, 6, 4000, 'Safety gear', 'Hand tools'],
+    ['Tacoma Tape Works', 9, 9, 2, 800, 'Tapes and adhesives'], ['Bright Basin Supply', 5, 5.5, 1, 500, 'Janitorial'], ['Lumen and Field', 21, 29, 4, 2000, 'Lighting'], ['Northgate Air', 14, 14.5, 3, 1500, 'Air filters and cooling'],
+    ['Cascade Seasonal', 28, 29, 5, 2500, 'Winter supplies', 'Air filters and cooling'], ['Fernhill Outdoor', 18, 18.5, 4, 1500, 'Grounds and outdoor'], ['Ironwood Tool', 12, 12.5, 2, 1200, 'Hand tools'], ['Boxelder Packaging', 6, 9, 1.5, 900, 'Packaging'],
+    ['Granite Bay Trading', 45, 47, 7, 3500, 'Lighting', 'Grounds and outdoor'], ['Suncoast Chemical', 8, 8.5, 2, 700, 'Janitorial', 'Tapes and adhesives']
+  ];
+  function sample(seed = 20261228) {
+    const r = rng(seed), N = 730, asOf = toDay('2026-12-28'), start = asOf - N, items = [], orders = [], suppliers = {}, truth = { lead: [], ghost: [], negative: [], cost: [], spike: [], dead: [], moq: [] };
+    const real = {}; for (const s of SUP) { suppliers[s[0]] = { quoted: s[1], min: s[4] }; real[s[0]] = { mean: s[2], sd: s[3] }; if (s[2] > s[1] * 1.3) truth.lead.push(s[0]); }
+    const week = [.35, 1.25, 1.2, 1.15, 1.2, 1.3, .55], cats = Object.keys(CAT); let po = 40000, n = 0;
+    for (let ci = 0; ci < cats.length; ci++) {
+      const cat = cats[ci], C = CAT[cat], ss = SUP.filter(s => s.slice(5).includes(cat));
+      for (const noun of C.nouns) for (const v of C.v) {
+        const i = n++, cost = Math.round(Math.exp(Math.log(C.c[0]) + r() * Math.log(C.c[1] / C.c[0])) * 100) / 100, price = Math.round(cost * (1.35 + r() * .6) * 100) / 100, sup = ss[Math.floor(r() * ss.length)][0];
+        const pack = cost < 8 ? [10, 12, 24][Math.floor(r() * 3)] : cost < 25 ? [5, 6, 12][Math.floor(r() * 3)] : [1, 1, 2, 4][Math.floor(r() * 4)];
+        const u = r(), kind = u < .16 ? 'slow' : u < .24 ? 'new' : u < .32 ? 'up' : u < .4 ? 'down' : 'steady', rate = Math.min(45, Math.exp(1.15 + 1 * normal(r)) * (cost > 30 ? .4 : 1));
+        const promo = r() < .28, lift = 1.7 + r() * 1.5, first = kind === 'new' ? N - 25 - Math.floor(r() * 130) : 0;
+        const d = new Float32Array(N), f = new Uint8Array(N); let wob = 0, deadAt = Infinity; const isDead = i % 41 === 17;
+        if (isDead) { deadAt = N - 200 - Math.floor(r() * 150); }
+        const slowP = .04 + r() * .1, slowQ = 1 + r() * 5;
+        for (let q = 0; q < (promo ? 5 : 0); q++) { const a = Math.floor(r() * (N - 10)); for (let j = a; j < a + 7; j++) f[j] |= PROMO; }
+        for (let t = 0; t < N; t++) {
+          if (t % 7 === 0) wob = .85 * wob + .1 * normal(r);
+          if (t < first || t >= deadAt) continue; const day = start + t, mo = (day - toDay('2025-01-01')) / 30.44;
+          let m = rate * Math.exp(wob) * week[dow(day)]; if (C.peak) m *= Math.max(.12, 1 + C.amp * Math.cos((mo - C.peak + .5) / 12 * 2 * Math.PI)); if (kind === 'up') m *= .6 + .9 * t / N; if (kind === 'down') m *= 1.4 - .9 * t / N; if (kind === 'new') m *= Math.min(1, .4 + (t - first) / 40);
+          if (kind === 'slow') { d[t] = r() < slowP * (f[t] & PROMO ? lift : 1) * 7 / 5 * (week[dow(day)] > .6 ? 1 : .2) ? 1 + poisson(r, slowQ) : 0; continue; }
+          if (f[t] & PROMO) m *= lift; const g = Math.max(.05, 1 + .35 * normal(r)); d[t] = poisson(r, m * g);
+        }
+        for (let t = 0; t < first; t++) f[t] = 0;
+        const avg0 = kind === 'slow' ? slowP * (1 + slowQ) : rate, moq = Math.max(pack, Math.ceil(avg0 * (5 + r() * 15) / pack) * pack);
+        const it = { sku: cat.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2).padEnd(2, cat[1].toUpperCase()) + (1001 + i), name: noun + ', ' + v, cat, sup, cost, price, onHand: 0, moq, pack, first, s: new Float32Array(N), f, d };
+        // history as it would have happened under a familiar rule: quoted lead time plus three weeks, then a month of cover
+        const Lq = suppliers[sup].quoted, lt = real[sup], ar = new Map(); let oh = Math.ceil(avg0 * (Lq + 40)), on = 0; const own = [];
+        for (let t = first; t < N; t++) {
+          const a = ar.get(t); if (a) { oh += a.units; on -= a.units; a.received = start + t; ar.delete(t); }
+          const s = Math.min(oh, d[t]); oh -= s; it.s[t] = s; if (oh <= 0) f[t] |= OUT;
+          let av = avg0; if (t - first > 20) { let u2 = 0; const b = Math.max(first, t - 90); for (let j = b; j <= t; j++) u2 += it.s[j]; av = u2 / (t - b + 1); }
+          if (dow(start + t) === 1 + i % 5 && av > 0 && oh + on < av * (Lq + 21)) { const q = Math.ceil(Math.max(moq, av * (Lq + 51) - oh - on) / pack) * pack; let L = Math.max(2, Math.round(lt.mean + lt.sd * normal(r) + (r() < .06 ? lt.sd * 3 : 0))); while (ar.has(t + L)) L++; const o = { po: 'PO' + ++po, sku: it.sku, placed: start + t, due: start + t + Lq, received: null, units: q }; ar.set(t + L, o); own.push(o); on += q; }
+        }
+        it.onHand = oh; orders.push(...own); while (it.first < N && !it.s[it.first] && !it.f[it.first]) it.first++;
+        it.kind = kind; items.push(it); if (isDead && oh > 0) truth.dead.push(it.sku);
+      }
+    }
+    // planted problems, each on its own items
+    const used = new Set(truth.dead), pick = (k, test) => { const out = []; for (let g = 0; out.length < k && g < 5000; g++) { const it = items[Math.floor(r() * items.length)]; if (used.has(it.sku) || !test(it)) continue; used.add(it.sku); out.push(it); } return out; };
+    const recent = it => { let u = 0; for (let t = N - 90; t < N; t++) u += it.s[t]; return u / 90; };
+    for (const it of pick(6, x => x.kind === 'steady' && recent(x) > 1)) { const q = suppliers[it.sup].quoted; orders.push({ po: 'PO' + ++po, sku: it.sku, placed: asOf - q - 75 - Math.floor(r() * 40), due: 0, received: null, units: Math.ceil(recent(it) * 35 / it.pack) * it.pack }); const o = orders.at(-1); o.due = o.placed + q; truth.ghost.push(it.sku); }
+    for (const it of pick(5, x => recent(x) > 1)) { it.onHand = -Math.ceil(recent(it) * (1 + r() * 3)); truth.negative.push(it.sku); }
+    for (const it of pick(6, x => x.pack >= 5)) { it.cost = Math.round(it.cost * it.pack * 100) / 100; truth.cost.push(it.sku); }
+    for (const it of pick(6, x => x.kind === 'steady' && recent(x) > 1.5)) { let t; do t = N - 15 - Math.floor(r() * 100); while (it.f[t]); it.s[t] += Math.round(recent(it) * (30 + r() * 25)); truth.spike.push(it.sku); }
+    for (const it of pick(5, x => x.kind === 'slow' && recent(x) > .02)) { it.moq = Math.ceil(recent(it) * (550 + r() * 700) / it.pack) * it.pack; it.onHand = Math.min(it.onHand, 2); truth.moq.push(it.sku); }
+    orders.sort((a, b) => a.placed - b.placed);
+    return { name: 'Harborline Supply', sample: true, asOf, start, days: N, items, suppliers, orders, truth };
+  }
+
+  // ---------- CSV in and out ----------
+  function parseCSV(text) {
+    const rows = []; let row = [], c = '', q = false; text = text.replace(/^\uFEFF/, '');
+    for (let i = 0; i < text.length; i++) { const ch = text[i]; if (q) { if (ch === '"') { if (text[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += ch; } else if (ch === '"') q = true; else if (ch === ',') { row.push(c); c = ''; } else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(c); c = ''; if (row.some(x => x !== '')) rows.push(row); row = []; } else c += ch; }
+    row.push(c); if (row.some(x => x !== '')) rows.push(row); return rows;
+  }
+  const cell = v => { v = String(v ?? ''); if (/^[=+@\t]/.test(v) || (/^-/.test(v) && isNaN(v))) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const toCSV = (head, rows) => [head, ...rows].map(r => r.map(cell).join(',')).join('\n') + '\n';
+  const HEAD = { items: ['sku', 'name', 'category', 'supplier', 'unit_cost', 'price', 'on_hand', 'minimum_qty', 'pack_size', 'quoted_lead_days', 'supplier_minimum'], sales: ['date', 'sku', 'units', 'promo', 'out_of_stock'], orders: ['po', 'sku', 'ordered', 'due', 'received', 'units'] };
+  function exportData(data) {
+    const sales = []; for (const it of data.items) for (let i = it.first; i < data.days; i++) if (it.s[i] || it.f[i]) sales.push([iso(data.start + i), it.sku, it.s[i], it.f[i] & PROMO ? 1 : 0, it.f[i] & OUT ? 1 : 0]);
+    return { items: toCSV(HEAD.items, data.items.map(i => [i.sku, i.name, i.cat, i.sup, i.cost, i.price, i.onHand, i.moq, i.pack, data.suppliers[i.sup].quoted, data.suppliers[i.sup].min])), sales: toCSV(HEAD.sales, sales), orders: toCSV(HEAD.orders, data.orders.map(o => [o.po, o.sku, iso(o.placed), iso(o.due), o.received == null ? '' : iso(o.received), o.units])) };
+  }
+  function table(text) {
+    const rows = parseCSV(text), head = (rows.shift() || []).map(h => h.trim().toLowerCase().replace(/\s+/g, '_'));
+    const kind = head.includes('unit_cost') ? 'items' : head.includes('ordered') ? 'orders' : head.includes('date') && head.includes('units') ? 'sales' : null;
+    return { kind, head, rows };
+  }
+  const num = v => { const s = String(v ?? '').trim().replace(/[$,\s]/g, ''); if (s === '') return null; const n = Number(s); return Number.isFinite(n) ? n : NaN; };
+  function importData(tables) { // {items, sales, orders?} from table()
+    const problems = [], note = (f, i, m) => problems.push({ file: f, row: i + 2, msg: m });
+    const get = t => { const ix = Object.fromEntries(t.head.map((h, i) => [h, i])); return (r, k) => ix[k] == null ? '' : (r[ix[k]] ?? '').trim(); };
+    const need = { items: ['sku', 'supplier', 'unit_cost', 'price', 'on_hand'], sales: HEAD.sales.slice(0, 3), orders: ['sku', 'ordered', 'units'] };
+    for (const k of ['items', 'sales']) if (!tables[k]) return { error: k === 'items' ? 'The items file is missing. It needs a unit_cost column.' : 'The sales file is missing. It needs date, sku, and units columns.' };
+    for (const k in tables) if (tables[k]) { const miss = need[k].filter(h => !tables[k].head.includes(h)); if (miss.length) return { error: `The ${k} file is missing these columns: ${miss.join(', ')}.` }; }
+    const items = [], by = new Map(), suppliers = {}; let g = get(tables.items);
+    tables.items.rows.forEach((r, i) => {
+      const sku = g(r, 'sku'); if (!sku) return note('items', i, 'No SKU, row skipped'); if (by.has(sku)) return note('items', i, `${sku} appears twice, kept the first`);
+      const v = {}; for (const k of ['unit_cost', 'price', 'on_hand']) { v[k] = num(g(r, k)); if (v[k] == null || Number.isNaN(v[k])) return note('items', i, `${sku} has no usable ${k}, row skipped`); }
+      if (v.price <= 0) return note('items', i, `${sku} needs a price above zero, row skipped`);
+      const pos = (k, d) => { const n = num(g(r, k)); if (n == null) return d; if (!(n > 0)) { note('items', i, `${sku} has an odd ${k}, used ${d}`); return d; } return n; };
+      const sup = g(r, 'supplier') || 'No supplier listed', q = num(g(r, 'quoted_lead_days')), mn = num(g(r, 'supplier_minimum'));
+      suppliers[sup] ||= { quoted: 14, min: 0, set: false }; if (q > 0 && !suppliers[sup].set) { suppliers[sup].quoted = q; suppliers[sup].set = true; } if (mn > 0) suppliers[sup].min = Math.max(suppliers[sup].min, mn);
+      const it = { sku, name: g(r, 'name') || sku, cat: g(r, 'category') || 'Uncategorized', sup, cost: v.unit_cost, price: v.price, onHand: v.on_hand, moq: pos('minimum_qty', 1), pack: pos('pack_size', 1) }; items.push(it); by.set(sku, it);
+    });
+    for (const s in suppliers) { if (!suppliers[s].set) problems.push({ file: 'items', msg: `${s} has no quoted lead time, assumed 14 days` }); delete suppliers[s].set; }
+    const rows = []; g = get(tables.sales); let lo = Infinity, hi = -Infinity; const unknown = new Set();
+    tables.sales.rows.forEach((r, i) => {
+      const sku = g(r, 'sku'), day = toDay(g(r, 'date')), u = num(g(r, 'units')); if (!by.has(sku)) { unknown.add(sku); return; }
+      if (day == null) return note('sales', i, 'Date not understood, use 2026-01-31 or 1/31/2026'); if (u == null || Number.isNaN(u)) return note('sales', i, 'Units is not a number'); if (u < 0) return note('sales', i, 'Negative units, row skipped (returns are not demand)');
+      const yes = k => /^(1|y|yes|true)$/i.test(g(r, k)); rows.push([sku, day, u, (yes('promo') ? PROMO : 0) | (yes('out_of_stock') ? OUT : 0)]); lo = Math.min(lo, day); hi = Math.max(hi, day);
+    });
+    if (unknown.size) problems.push({ file: 'sales', msg: `${unknown.size} SKUs in sales are not in the items file, their rows were skipped` });
+    if (!items.length || !rows.length) return { error: 'No usable rows were found.', problems }; 
+    const asOf = hi + 1; if (asOf - lo > 1500) lo = asOf - 1500; const days = asOf - lo; if (days < 28) return { error: 'Please include at least four weeks of sales.', problems };
+    for (const it of items) { it.s = new Float32Array(days); it.f = new Uint8Array(days); it.first = days; }
+    for (const [sku, day, u, f] of rows) { const it = by.get(sku), i = day - lo; if (i < 0) continue; it.s[i] += u; it.f[i] |= f; if ((u || f) && i < it.first) it.first = i; }
+    const orders = []; if (tables.orders) { g = get(tables.orders); tables.orders.rows.forEach((r, i) => { const sku = g(r, 'sku'), placed = toDay(g(r, 'ordered')), u = num(g(r, 'units')), rec = g(r, 'received'); if (!by.has(sku)) return note('orders', i, `${sku || 'Blank SKU'} is not in the items file`); if (placed == null || !(u > 0)) return note('orders', i, 'Needs an ordered date and units above zero'); const received = rec ? toDay(rec) : null; if (rec && received == null) return note('orders', i, 'Received date not understood, row skipped'); if (received != null && received < placed) return note('orders', i, 'Received before it was ordered, row skipped'); orders.push({ po: g(r, 'po'), sku, placed, due: toDay(g(r, 'due')) ?? placed + suppliers[by.get(sku).sup].quoted, received, units: u }); }); }
+    return { data: { name: 'Your data', sample: false, asOf, start: lo, days, items, suppliers, orders, truth: null }, problems };
+  }
+  return { sample, prepare, plan, checks, replay, stockAt, runsOut, quantile, shortage, zFor, cdf, toDay, iso, dow, DEFAULTS, METHODS, toCSV, parseCSV, exportData, table, importData, HEAD, roundUp, leadTimes, seasonAt };
+})();
+
+</script>
+<script>
+const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const n0 = x => Math.round(x).toLocaleString('en-US'), n1 = x => x >= 20 ? n0(x) : (Math.round(x * 10) / 10).toLocaleString('en-US');
+const usd = x => '$' + n0(x), usd2 = x => '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), pct = (x, d = 1) => (x * 100).toFixed(d) + '%';
+const day = d => new Date(d * 864e5).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }), days = n => `${n0(n)} day${Math.round(n) === 1 ? '' : 's'}`;
+const many = (n, w, p) => `${n0(n)} ${n === 1 ? w : p || w + 's'}`, usdK = x => x >= 1e6 ? '$' + (x / 1e6).toFixed(2) + 'M' : usd(Math.round(x / 1000) * 1000);
+const KEY = 'reorder-planner';
+let S = structuredClone(RP.DEFAULTS), rule = { buffer: 21, cover: 30 };
+try { const v = JSON.parse(localStorage.getItem(KEY)); if (v) { S = { ...S, ...v.S, targets: { ...S.targets, ...v.S.targets } }; rule = { ...rule, ...v.rule }; } } catch { }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ S, rule })); } catch { } };
+let D, B, P, C, proof = null, proofRun = 0, tab = 'week', view = 'supplier', openSup = null, showMore = 60, notes = null;
+const edits = new Map(), skip = new Set(), filt = { q: '', cls: '', st: '', sort: 'runs', dir: 1 };
+
+function load(d) { D = d; edits.clear(); skip.clear(); openSup = null; rebuild(); $('#who').textContent = `${D.name}, week of ${day(D.asOf)}`; }
+function rebuild() { B = RP.prepare(D, S); C = RP.checks(B); replan(); }
+function replan() { P = RP.plan(B, S); proof = null; proofRun++; save(); }
+
+const qtyOf = l => skip.has(l.it.sku) ? 0 : edits.has(l.it.sku) ? edits.get(l.it.sku) : l.status === 'order' || l.status === 'topup' ? l.qty : 0;
+const shown = l => l.status === 'order' || l.status === 'topup' || edits.has(l.it.sku);
+const STATUS = { order: 'Order now', topup: 'Added to reach minimum', held: 'Over budget', review: 'Needs a decision', ok: 'Enough stock' };
+const statusOf = l => qtyOf(l) > 0 ? (l.status === 'topup' ? STATUS.topup : STATUS.order) : skip.has(l.it.sku) ? 'Skipped' : l.dead ? 'Not selling' : l.status === 'ok' && l.out === 0 && l.coming ? 'Already on the way' : STATUS[l.status];
+const outText = l => l.dead ? 'Not selling' : l.out == null ? 'Over 120 days' : l.out === 0 ? 'Out now' : days(l.out);
+function why(l) {
+  if (l.status === 'topup') return `Not due yet, but it helps reach the ${usd(P.suppliers[l.it.sup].min)} supplier minimum`;
+  const lead = Math.round(l.st.L), late = l.good.reduce((a, o) => Math.min(a, o.eta - D.asOf), 999);
+  if (l.out === 0) return `Out of stock. ${late < 999 ? `${n0(l.coming)} on the way, due in about ${days(late)}` : `A new order takes about ${days(lead)}`}`;
+  if (l.out != null && l.out < lead) return `Gone in ${days(l.out)}, and a new order takes about ${lead}`;
+  return `Lasts ${l.out == null ? 'over 120 days' : days(l.out)}. Lead time is ${days(lead)}, too close for a ${Math.round(l.target * 100)}% target`;
+}
+function gauge(l, q) {
+  const max = Math.max(l.position + q, l.rop + l.eoq, 1) * 1.02, w = x => (x / max * 100).toFixed(2) + '%';
+  return `<div class="gauge" role="img" aria-label="${n0(l.onHand)} on hand, ${n0(l.coming)} on the way, ${n0(q)} in this order, reorder point ${n0(l.rop)}">${l.onHand ? `<i class="oh" style="width:${w(l.onHand)}"></i>` : ''}${l.coming ? `<i class="co" style="width:${w(l.coming)}"></i>` : ''}${q ? `<i class="od" style="width:${w(q)}"></i>` : ''}<b style="left:${w(l.rop)}"></b></div>`;
+}
+function rowHTML(l) {
+  const q = qtyOf(l), s = l.it.sku, base = l.full || l.minQty;
+  const odd = q && q < l.it.moq ? `Supplier minimum is ${n0(l.it.moq)}` : q && Math.abs(q / l.it.pack - Math.round(q / l.it.pack)) > 1e-6 ? `Sold in packs of ${n0(l.it.pack)}` : '';
+  const trimmed = l.status === 'order' && l.qty < l.full && !edits.has(s) ? `Cut from ${n0(l.full)} to fit the budget. ` : '';
+  return `<div class="row${q ? '' : ' off'}"><input type="checkbox" data-inc="${esc(s)}" ${q ? 'checked' : ''} aria-label="Include ${esc(l.it.name)}">
+  <div><button class="link" data-item="${esc(s)}">${esc(l.it.name)}</button><div class="sm soft">${esc(s)}, ${view === 'supplier' ? 'class ' + l.cls : esc(l.it.sup)}</div></div>
+  <div class="g">${gauge(l, q)}<div class="why">${trimmed}${why(l)}.</div>${odd ? `<div class="warn sm">${odd}</div>` : ''}</div>
+  <div class="r rk"><span class="only-s soft sm">At risk </span>${l.risk >= 1 ? usd(l.risk) : 'under $1'}</div>
+  <div class="q"><input type="number" min="0" step="${l.it.pack}" value="${q || (skip.has(s) ? 0 : base)}" data-qty="${esc(s)}" aria-label="Quantity for ${esc(l.it.name)}"></div>
+  <div class="r ct">${usd(q * l.cost)}</div></div>`;
+}
+const HEADROW = `<div class="row head" aria-hidden="true"><span></span><span>Item</span><span>Stock against the reorder point</span><span class="r">At risk</span><span class="r">Order</span><span class="r">Cost</span></div>`;
+
+const PAGES = {
+  week() {
+    const on = P.lines.filter(l => qtyOf(l) > 0), cost = on.reduce((a, l) => a + qtyOf(l) * l.cost, 0), risk = on.reduce((a, l) => a + l.risk, 0), sups = new Set(on.map(l => l.it.sup));
+    const held = P.lines.filter(l => l.status === 'held' && !edits.has(l.it.sku)), rev = P.lines.filter(l => l.status === 'review' && !edits.has(l.it.sku));
+    const every = S.review === 7 ? 'another week' : days(S.review);
+    let list = '';
+    const all = P.lines.filter(shown);
+    if (!all.length) list = `<div class="panel"><h3>Nothing to order this week</h3><p>${S.budget != null && held.length ? 'The budget is too small for even the smallest line. Raise it to see orders.' : 'Every item has enough stock to reach its next review.'}</p></div>`;
+    else if (view === 'urgent') list = `<div class="sup">${HEADROW}${all.sort((a, b) => b.risk - a.risk).map(rowHTML).join('')}</div>`;
+    else {
+      const g = {}; for (const l of all) (g[l.it.sup] ||= []).push(l); const gs = Object.entries(g).map(([s, ls]) => ({ s, ls: ls.sort((a, b) => b.risk - a.risk), c: ls.reduce((a, l) => a + qtyOf(l) * l.cost, 0), r: ls.reduce((a, l) => a + (qtyOf(l) ? l.risk : 0), 0), n: ls.filter(l => qtyOf(l)).length })).sort((a, b) => b.r - a.r);
+      openSup ??= new Set([gs[0].s]);
+      list = gs.map((x, i) => { const sp = P.suppliers[x.s], o = openSup.has(x.s), short = sp.min - x.c; return `<section class="sup"><button aria-expanded="${o}" data-sup="${esc(x.s)}"><span class="chev"></span><span class="nm">${esc(x.s)}</span><span class="meta sm soft">${many(x.n, 'item')}, ${usd(x.r)} at risk, arrives in about ${days(B.lt[x.s].mean)}${x.n && short > .5 ? `. <span class="warn">${usd(short)} short of the ${usd(sp.min)} minimum</span>` : ''}</span><span class="amt">${usd(x.c)}</span></button>${o ? HEADROW + x.ls.map(rowHTML).join('') : ''}</section>`; }).join('');
+    }
+    return `<h1>${on.length ? `Order ${many(on.length, 'item')} from ${many(sups.size, 'supplier')}, ${usd(cost)} in total` : 'Nothing to order this week'}</h1>
+    ${on.length ? `<p>Waiting ${every} on these would put about <strong>${usd(risk)}</strong> of margin at risk from stockouts.${edits.size || skip.size ? ` You changed ${many(new Set([...edits.keys(), ...skip]).size, 'line')}. <button class="link" data-act="undo">Undo my changes</button>` : ''}</p>` : ''}
+    <div class="bar"><label>Budget for this order<br><input type="text" inputmode="numeric" id="budget" placeholder="No limit" value="${S.budget != null ? usd(S.budget) : ''}" style="width:9em"></label>
+    <div><div class="sm soft">Arrange by</div><div class="seg"><button data-view="supplier" aria-pressed="${view === 'supplier'}">Supplier</button><button data-view="urgent" aria-pressed="${view === 'urgent'}">Most at risk</button></div></div>
+    <button class="btn main push" data-act="po" ${on.length ? '' : 'disabled'}>Download purchase orders</button></div>
+    <details class="set" ${PAGES.setOpen ? 'open' : ''}><summary>Planning assumptions</summary><div class="in">
+      <label>Days between orders<br><input type="number" min="1" max="60" value="${S.review}" data-set="review"></label>
+      <label>Cost to place one order line, $<br><input type="number" min="0" max="1000" value="${S.orderCost}" data-set="orderCost"></label>
+      <label>Yearly cost of holding stock, %<br><input type="number" min="1" max="100" value="${S.holding}" data-set="holding"></label>
+      <label style="display:flex;gap:8px;align-items:center;min-height:40px"><input type="checkbox" data-set="topUp" ${S.topUp ? 'checked' : ''}> Pull items forward to reach supplier minimums</label></div></details>
+    <div class="key"><span><i class="oh"></i>On hand</span><span><i class="co"></i>On the way</span><span><i class="od"></i>This order</span><span><i class="t"></i>Reorder point</span></div>${list}
+    ${held.length ? `<section class="sec"><h2>Left out by the budget</h2><p>${many(held.length, 'item')} did not fit, with ${usd(held.reduce((a, l) => a + l.risk, 0))} of margin at risk. Covering all of them at the smallest useful quantity needs ${usd(held.reduce((a, l) => a + l.minQty * l.cost, 0))} more. Tick one to add it anyway.</p><div class="sup">${HEADROW}${held.sort((a, b) => b.risk - a.risk).slice(0, 40).map(rowHTML).join('')}</div>${held.length > 40 ? `<p class="soft">Showing the 40 with the most at risk.</p>` : ''}</section>` : ''}
+    ${rev.length ? `<section class="sec"><h2>Needs your decision</h2><p>The supplier minimum on ${rev.length === 1 ? 'this item' : 'these items'} is more than a year of sales, so the planner did not order. Ask for a smaller minimum, find another source, or drop the item.</p><div class="tw"><table><tr><th>Item<th class="n">Minimum<th class="n">Lasts<th class="n">Cost</tr>${rev.map(l => `<tr><td><button class="link" data-item="${esc(l.it.sku)}">${esc(l.it.name)}</button><td class="n">${n0(l.it.moq)}<td class="n">${(l.it.moq / l.st.d / 365).toFixed(1)} years<td class="n">${usd(l.it.moq * l.cost)}</tr>`).join('')}</table></div></section>` : ''}`;
+  },
+  items() {
+    const cols = [['name', 'Item'], ['cls', 'Class'], ['oh', 'On hand', 1], ['co', 'On the way', 1], ['wk', 'Sells a week', 1], ['runs', 'Runs out', 1], ['rop', 'Reorder point', 1], ['st', 'Status']];
+    const val = { name: l => l.it.name, cls: l => l.cls, oh: l => l.onHand, co: l => l.coming, wk: l => l.dead ? 0 : l.st.d * 7, runs: l => l.dead ? 1e6 : l.out ?? 1e5, rop: l => l.rop, st: statusOf }[filt.sort];
+    const q = filt.q.toLowerCase(); let ls = P.lines.filter(l => (!q || (l.it.name + ' ' + l.it.sku + ' ' + l.it.sup + ' ' + l.it.cat).toLowerCase().includes(q)) && (!filt.cls || l.cls.includes(filt.cls)) && (!filt.st || statusOf(l) === filt.st));
+    ls.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * filt.dir; });
+    const sts = [...new Set(P.lines.map(statusOf))];
+    return `<h1>All items</h1><div class="bar"><label>Search<br><input type="search" id="q" value="${esc(filt.q)}" placeholder="Name, SKU, supplier, category" style="width:min(300px,80vw)"></label>
+    <label>Class<br><select id="fc"><option value="">Any</option>${['A', 'B', 'C', 'X', 'Y', 'Z'].map(c => `<option ${filt.cls === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+    <label>Status<br><select id="fs"><option value="">Any</option>${sts.map(c => `<option ${filt.st === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>
+    <p class="soft sm">${many(ls.length, 'item')}</p>${ls.length ? `<div class="tw"><table><tr>${cols.map(([k, t, n]) => `<th class="${n ? 'n' : ''}" ${filt.sort === k ? `aria-sort="${filt.dir > 0 ? 'ascending' : 'descending'}"` : ''}><button data-sort="${k}">${t}${filt.sort === k ? (filt.dir > 0 ? ' ▴' : ' ▾') : ''}</button>`).join('')}</tr>
+    ${ls.slice(0, showMore).map(l => `<tr><td><button class="link" data-item="${esc(l.it.sku)}">${esc(l.it.name)}</button><div class="sm soft">${esc(l.it.sku)}, ${esc(l.it.sup)}</div><td>${l.cls}<td class="n">${n0(l.onHand)}<td class="n">${n0(l.coming)}<td class="n">${l.dead ? 0 : n1(l.st.d * 7)}<td class="n">${outText(l)}<td class="n">${n0(l.rop)}<td>${statusOf(l)}</tr>`).join('')}</table></div>${ls.length > showMore ? `<p><button class="btn" data-act="more">Show 100 more</button></p>` : ''}` : `<div class="panel"><p>No items match. Clear the search or filters to see them all.</p></div>`}`;
+  },
+  targets() {
+    const tot = P.lines.reduce((a, l) => a + l.seg.rev, 0) || 1, safety = P.lines.reduce((a, l) => a + l.safety * l.cost, 0);
+    const name = { A: 'Top 80% of revenue', B: 'Next 15%', C: 'Last 5%', X: 'Steady demand', Y: 'Variable demand', Z: 'Erratic demand' };
+    return `<h1>How often should each kind of item be in stock?</h1><p>Each target is the chance of getting through a full order cycle without running out. Higher targets mean more safety stock, and the last few points cost the most. These targets add up to <strong>${usd(safety)}</strong> of safety stock.</p>
+    <div class="mx"><div class="h"></div>${['X', 'Y', 'Z'].map(x => `<div class="h"><h3>${x}</h3><span class="sm soft">${name[x]}</span></div>`).join('')}
+    ${['A', 'B', 'C'].map(a => `<div class="h"><h3>${a}</h3><span class="sm soft">${name[a]}</span></div>` + ['X', 'Y', 'Z'].map(x => { const k = a + x, ls = P.lines.filter(l => l.cls === k); return `<div><label class="sm soft"><b style="color:var(--ink)">${k}</b> target %<br><input type="number" min="50" max="99.9" step="0.5" value="${S.targets[k]}" data-target="${k}"></label><p class="sm soft">${many(ls.length, 'item')}<br>${pct(ls.reduce((s, l) => s + l.seg.rev, 0) / tot, 0)} of revenue<br>${usd(ls.reduce((s, l) => s + l.safety * l.cost, 0))} safety stock</p></div>`; }).join('')).join('')}</div>
+    <button class="btn" data-act="resetT">Reset targets</button> <a class="btn" style="text-decoration:none;display:inline-block" href="#proof">See what these targets would have done</a>`;
+  },
+  proof() {
+    if (!proof) { startProof(); return `<h1>Does it work?</h1><p>Replaying the last nine months day by day. The planner only sees what was known on each day.</p><progress id="pg" max="1" value="0"></progress>`; }
+    if (proof.error) return `<h1>Does it work?</h1><div class="panel"><p>${esc(proof.error)}</p></div>`;
+    const a = proof.planner, b = proof.old, eq = RP.stockAt(proof.curveR, a.fill), maxR = Math.max(...proof.curveR.map(c => c.fill)), save = b.total - a.total;
+    const line = (t, f, x, y) => `<tr><td>${t}<td class="n">${f(x)}<td class="n">${f(y)}</tr>`;
+    return `<h1>${save > 0 ? `Over six months, the planner comes out ${usdK(save)} ahead` : `Over six months, the simple rule comes out ${usdK(-save)} ahead`}</h1>
+    <p>We replayed the last 26 weeks for ${many(proof.items, 'item')} twice, with the same customers and the same supplier delays. One run used this planner. The other used a common rule of thumb: when stock falls below the quoted lead time plus ${rule.buffer} days, order ${rule.cover} more days.</p>
+    <div class="tw" style="margin:20px 0"><table><tr><th><th class="n">Planner<th class="n">Rule of thumb</tr>${line('Demand filled from stock', pct, a.fill, b.fill)}${line('Average stock', usd, a.inv, b.inv)}${line('Margin lost to stockouts', usd, a.lost, b.lost)}${line('Cost of holding stock', usd, a.hold, b.hold)}${line(`Cost of placing ${n0(a.lines)} and ${n0(b.lines)} order lines`, usd, a.order, b.order)}<tr><td><b>Total cost</b><td class="n"><b>${usd(a.total)}</b><td class="n"><b>${usd(b.total)}</b></tr></table></div>
+    <div class="panel"><h2>A more generous rule would not close the gap cheaply</h2><p>${eq != null ? `To fill ${pct(a.fill)} of demand, the rule of thumb would need about <strong>${usdK(eq)}</strong> of stock. The planner does it with ${usdK(a.inv)}.` : maxR < a.fill ? `Even with 77 extra days of buffer, the rule of thumb only fills ${pct(maxR)} of demand.` : 'The rule of thumb already fills more than the planner at its smallest buffer. Try higher service targets.'} Each dot is a full replay. Up and to the left is better.</p>${curve()}
+    <details style="margin-top:14px"><summary>See these numbers as a table</summary><div class="tw"><table><tr><th>Run<th class="n">Average stock<th class="n">Demand filled<th class="n">Total cost</tr>${proof.curveP.map(c => `<tr><td>Planner, ${c.shift ? (c.shift > 0 ? 'higher' : 'lower') + ' targets' : 'your targets'}<td class="n">${usd(c.inv)}<td class="n">${pct(c.fill)}<td class="n">${usd(c.total)}</tr>`).join('')}${proof.curveR.map(c => `<tr><td>Rule, ${c.buffer} day buffer<td class="n">${usd(c.inv)}<td class="n">${pct(c.fill)}<td class="n">${usd(c.total)}</tr>`).join('')}</table></div></details></div>
+    <h2>Make the rule tougher to beat</h2><div class="bar"><label>Extra days of buffer<br><input type="number" min="0" max="180" value="${rule.buffer}" data-rule="buffer"></label><label>Days each order covers<br><input type="number" min="1" max="180" value="${rule.cover}" data-rule="cover"></label></div>
+    <h2 class="sec">What to keep in mind</h2><p>${D.sample ? 'The demand here is made up, so treat the savings as proof that the method works, not as a forecast for a real company. In the sample data we know the true demand, even on days the shelf was empty.' : 'On days marked out of stock, real demand is unknown, so the replay fills in the recent average. That makes these results an estimate.'}</p>
+    <p>The replay starts nine months back, and the first three months are not scored so both sides can settle in. It uses pack sizes and item minimums. It leaves out supplier dollar minimums, budgets, and price breaks for both sides. It assumes an unfilled sale is lost. ${proof.skipped ? `${many(proof.skipped, 'item')} without enough history ${proof.skipped === 1 ? 'was' : 'were'} left out.` : ''}</p>`;
+  },
+  checks() {
+    const t = D.truth, key = (k, name) => { if (!t) return ''; const f = C[k].map(x => x.key); return `<tr><td>${name}<td class="n">${t[k].length}<td class="n">${t[k].filter(x => f.includes(x)).length}<td class="n">${f.filter(x => !t[k].includes(x)).length}</tr>`; };
+    const it = x => `<td><button class="link" data-item="${esc(x.key)}">${esc(x.p.it.name)}</button><div class="sm soft">${esc(x.key)}</div>`;
+    const sec = (rows, title, text, head, row) => rows.length ? `<section class="sec"><h2>${title}</h2><p>${text}</p><div class="tw"><table><tr>${head.map((h, i) => `<th class="${i ? 'n' : ''}">${h}`).join('')}</tr>${rows.slice(0, 12).map(row).join('')}</table></div>${rows.length > 12 ? `<p class="soft sm">Showing the top 12 of ${rows.length}.</p>` : ''}</section>` : '';
+    const total = Object.values(C).reduce((a, x) => a + x.length, 0), dead = C.dead.reduce((a, x) => a + x.value, 0);
+    return `<h1>${total ? 'Fix these and the plan gets better' : 'No data problems found'}</h1><p>Bad records cause bad orders. The planner works around each problem below, but the records themselves still need fixing.</p>
+    ${t ? `<div class="panel"><h2>Checking our own work</h2><p>We hid known problems in the sample company to see if the planner would find them.</p><div class="tw"><table><tr><th>Problem<th class="n">Hidden<th class="n">Found<th class="n">False alarms</tr>${key('lead', 'Suppliers slower than they claim')}${key('ghost', 'Orders that will never arrive')}${key('negative', 'Stock below zero')}${key('cost', 'Case cost entered as unit cost')}${key('spike', 'One time bulk orders')}${key('dead', 'Stock that stopped selling')}${key('moq', 'Minimums above a year of sales')}</table></div></div>` : ''}
+    ${sec(C.lead, 'Suppliers slower than they claim', 'The planner uses the delivery times these suppliers actually achieve. Update the lead times in your system, or take the gap up with the supplier.', ['Supplier', 'Quoted', 'Actual average', 'Deliveries'], x => `<tr><td>${esc(x.sup)}<td class="n">${days(x.quoted)}<td class="n">${days(x.mean)}<td class="n">${n0(x.n)}</tr>`)}
+    ${sec(C.ghost, 'Orders that will probably never arrive', 'These are so late that the planner stopped counting on them. Call the supplier, then cancel or confirm each one.', ['Item', 'Units', 'Late by', 'Value'], x => `<tr>${it(x)}<td class="n">${n0(x.units)}<td class="n">${days(x.late)}<td class="n">${usd(x.value)}</tr>`)}
+    ${sec(C.negative, 'Stock below zero', 'You cannot have fewer than zero on the shelf. The planner treats these as empty. Count them.', ['Item', 'Recorded stock', 'Planner uses'], x => `<tr>${it(x)}<td class="n">${n0(x.units)}<td class="n">0</tr>`)}
+    ${sec(C.cost, 'Costs that look wrong', 'The cost is above the selling price or missing. Usually it is the cost of a case, not one unit. The planner uses the estimate below.', ['Item', 'Recorded cost', 'Planner uses'], x => `<tr>${it(x)}<td class="n">${usd2(x.was)}<td class="n">${usd2(x.now)}</tr>`)}
+    ${sec(C.spike, 'One time bulk orders', 'A single day far above normal would inflate the forecast, so the planner ignores it. If the customer will order again, plan that purchase separately.', ['Item', 'Date', 'Units that day', 'Usual day'], x => `<tr>${it(x)}<td class="n">${day(x.day)}<td class="n">${n0(x.units)}<td class="n">${n1(x.usual)}</tr>`)}
+    ${sec(C.dead, `${usd(dead)} is tied up in stock that stopped selling`, 'No sales in at least 180 days. The planner will not reorder these. Discount them, return them, or write them off.', ['Item', 'Last sale', 'Value'], x => `<tr>${it(x)}<td class="n">${days(x.quiet)} ago<td class="n">${usd(x.value)}</tr>`)}
+    ${sec(C.moq, 'Minimums above a year of sales', 'Ask for a smaller minimum, find another source, or drop the item.', ['Item', 'Minimum', 'Lasts'], x => `<tr>${it(x)}<td class="n">${n0(x.moq)}<td class="n">${x.years.toFixed(1)} years</tr>`)}
+    ${sec(C.hidden, 'Sales you did not see', 'These were out of stock for at least 10 of the last 90 days. Sales records look low on those days, so the planner skips them instead of reading them as weak demand.', ['Item', 'Days out', 'Margin probably lost'], x => `<tr>${it(x)}<td class="n">${n0(x.days)}<td class="n">${usd(x.lost)}</tr>`)}`;
+  },
+  data() {
+    return `<h1>Plan with your own numbers</h1><p>Add up to three CSV files. They are read in this browser and never uploaded. They are not saved either, so add them again next time. Your targets and assumptions are remembered.</p>
+    <div class="drop" id="drop"><p style="margin:0 auto 12px">Drop your files here, all at once</p><input type="file" id="files" accept=".csv,text/csv" multiple hidden><button class="btn main" data-act="pick">Choose files</button></div>
+    ${notes ? `<div class="panel ${notes.error ? 'err' : ''}"><h3>${notes.error ? 'These files could not be used' : `Loaded ${many(D.items.length, 'item')}`}</h3>${notes.error ? `<p>${esc(notes.error)}</p>` : ''}${notes.problems?.length ? `<p>${many(notes.problems.length, 'thing')} to look at:</p><ul>${notes.problems.slice(0, 15).map(p => `<li>${esc(p.file)}${p.row ? `, row ${p.row}` : ''}: ${esc(p.msg)}</li>`).join('')}</ul>${notes.problems.length > 15 ? `<p class="soft">And ${n0(notes.problems.length - 15)} more.</p>` : ''}` : ''}${!notes.error ? '<p><a href="#week">See this week’s orders</a></p>' : ''}</div>` : ''}
+    <h2 class="sec">What goes in each file</h2><p>Download the sample files to use as templates. They hold the whole sample company, so you can load them back in to try it.</p>
+    <div class="tw"><table><tr><th>File<th>Columns<th></tr>
+    <tr><td><b>Items</b><div class="sm soft">Required</div><td>sku, supplier, unit_cost, price, on_hand<div class="sm soft">Optional: name, category, minimum_qty, pack_size, quoted_lead_days, supplier_minimum</div><td><button class="btn" data-dl="items">Download</button></tr>
+    <tr><td><b>Sales</b><div class="sm soft">Required, one row per item per day</div><td>date, sku, units<div class="sm soft">Optional: promo and out_of_stock, each 1 or 0. Days with no row count as zero sales.</div><td><button class="btn" data-dl="sales">Download</button></tr>
+    <tr><td><b>Purchase orders</b><div class="sm soft">Optional, but this is how lead times are learned</div><td>sku, ordered, units<div class="sm soft">Optional: po, due, received. Leave received blank for open orders.</div><td><button class="btn" data-dl="orders">Download</button></tr></table></div>
+    ${D.sample ? '' : `<p class="sec"><button class="btn" data-act="sample">Go back to the sample company</button></p>`}`;
+  }
+};
+
+// ---------- charts ----------
+const nice = m => { const p = 10 ** Math.floor(Math.log10(m || 1)); return [1, 2, 2.5, 5, 10].map(k => k * p).find(k => k >= m) || m; };
+const short = x => x >= 1e6 ? +(x / 1e6).toFixed(2) + 'M' : x >= 1e4 ? n0(x / 1000) + 'K' : (+x.toFixed(1)).toLocaleString('en-US');
+function frame(W, H, max, m, fmt = short) { const step = nice(max / 4), top = step * Math.ceil(max / step || 1); let g = ''; const y = v => H - m.b - v / top * (H - m.t - m.b); for (let v = 0; v <= top + step / 9; v += step) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${fmt(v)}</text>`; return { g, y }; }
+const path = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('');
+const wide = () => Math.min(innerWidth, 680) < 520 ? 360 : 620;
+function salesChart(l) {
+  const { y } = l.st, past = y.slice(-52), fc = Array.from({ length: 13 }, (_, w) => { let s = 0; for (let i = 0; i < 7; i++) s += l.st.daily(w * 7 + i); return s; });
+  const W = wide(), H = 210, m = { l: 44, r: 8, t: 10, b: 26 }, n = past.length + 13, bw = (W - m.l - m.r) / n, f = frame(W, H, Math.max(1, ...past.map(v => v || 0), ...fc), m), X = i => m.l + i * bw, base = H - m.b, off = past.length;
+  let s = f.g, hit = '';
+  past.forEach((v, i) => { const d0 = D.asOf - (off - i) * 7; if (v > 0) { const h = base - f.y(v), w = Math.max(1.5, bw - 2), r = Math.min(2, w / 2, h); s += `<path d="M${X(i) + 1} ${base}v${-(h - r)}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}v${h - r}z" fill="var(--blue)"/>`; } hit += `<rect x="${X(i)}" y="0" width="${bw}" height="${base}" fill="transparent" data-tip="Week of ${day(d0)}\n${v == null ? 'Skipped, mostly out of stock or on promo' : n1(v) + ' sold'}"/>`; });
+  s += `<path d="${path(fc.map((v, i) => [X(off + i) + bw / 2, f.y(v)]))}" fill="none" stroke="var(--beam)" stroke-width="2.5" stroke-linejoin="round"/>`;
+  fc.forEach((v, i) => hit += `<rect x="${X(off + i)}" y="0" width="${bw}" height="${base}" fill="transparent" data-tip="Week of ${day(D.asOf + i * 7)}\nForecast ${n1(v)}"/>`);
+  s += `<text x="${m.l}" y="${H - 6}">${day(D.asOf - off * 7)}</text><text x="${X(off)}" y="${H - 6}" text-anchor="middle">Today</text>`;
+  return `<figure><figcaption>Units sold each week, and the forecast</figcaption><svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weekly sales for the past year and a 13 week forecast averaging ${n1(fc.reduce((a, b) => a + b) / 13)} a week">${s}${hit}</svg><div class="key" style="margin:8px 0 0"><span><i style="background:var(--blue)"></i>Sold, with promos, stockouts, and bulk orders removed</span><span><i style="background:var(--beam);height:3px;vertical-align:4px"></i>Forecast</span></div></figure>`;
+}
+function stockChart(l, q) {
+  const a = RP.runsOut(l, D.asOf).path, b = q ? RP.runsOut(l, D.asOf, { day: Math.round(l.st.L), units: q }).path : null, N = Math.min(120, Math.max(45, Math.round(l.st.L + 45)));
+  const W = wide(), H = 220, m = { l: 48, r: 8, t: 10, b: 26 }, f = frame(W, H, Math.max(1, l.rop, ...a.slice(0, N + 1), ...(b || []).slice(0, N + 1)), m), X = i => m.l + i / N * (W - m.l - m.r);
+  let s = f.g; const pl = (p, c) => `<path d="${path(p.slice(0, N + 1).map((v, i) => [X(i), f.y(v)]))}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${f.y(l.rop)}" y2="${f.y(l.rop)}" stroke="var(--soft)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+  if (b) s += pl(b, 'var(--beam)'); s += pl(a, 'var(--blue)');
+  let hit = ''; const w = (W - m.l - m.r) / N; for (let i = 0; i <= N; i++) hit += `<rect x="${X(i) - w / 2}" y="0" width="${w}" height="${H - m.b}" fill="transparent" data-tip="${day(D.asOf + i)}\n${b ? `With this order ${n0(b[i])}\nWithout it ${n0(a[i])}` : `${n0(a[i])} in stock`}"/>`;
+  for (const i of [0, Math.round(N / 2), N]) s += `<text x="${X(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === N ? 'end' : 'middle'}">${i ? day(D.asOf + i) : 'Today'}</text>`;
+  return `<figure><figcaption>Expected stock on the shelf if nothing else is ordered</figcaption><svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="Projected stock for ${N} days">${s}${hit}</svg><div class="key" style="margin:8px 0 0">${b ? '<span><i style="background:var(--beam);height:3px;vertical-align:4px"></i>With this order</span>' : ''}<span><i style="background:var(--blue);height:3px;vertical-align:4px"></i>${b ? 'Without it' : 'Stock'}</span><span><i style="border-top:2px dashed var(--soft);height:0;vertical-align:4px"></i>Reorder point, ${n0(l.rop)}</span></div></figure>`;
+}
+function curve() {
+  const W = innerWidth < 640 ? 380 : 860, H = W < 500 ? 320 : 380, m = { l: 48, r: 16, t: 14, b: 44 }, P1 = proof.curveP, R1 = [...proof.curveR].sort((a, b) => a.inv - b.inv), all = [...P1, ...R1, proof.old];
+  const xm = Math.max(...all.map(c => c.inv)), sx = nice(xm / 4), xt = sx * Math.ceil(xm / sx), lo = Math.max(0, Math.floor(Math.min(...all.map(c => c.fill)) * 20 - .01) / 20), X = v => m.l + v / xt * (W - m.l - m.r), Y = v => m.t + (1 - v) / (1 - lo) * (H - m.t - m.b);
+  let s = ''; const st = 1 - lo > .25 ? .1 : .05; for (let v = 1; v >= lo - .001; v -= st) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${Math.round(v * 100)}%</text>`;
+  for (let v = 0; v <= xt + 1; v += sx) s += `<text x="${X(v)}" y="${H - 24}" text-anchor="${v ? 'middle' : 'start'}">$${short(v)}</text>`; s += `<text x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle">Average stock</text>`;
+  const dots = (cs, c, nm) => `<path d="${path(cs.map(p => [X(p.inv), Y(p.fill)]))}" fill="none" stroke="${c}" stroke-width="2"/>` + cs.map(p => `<circle cx="${X(p.inv)}" cy="${Y(p.fill)}" r="5" fill="${c}" stroke="var(--surface)" stroke-width="2"/><circle cx="${X(p.inv)}" cy="${Y(p.fill)}" r="13" fill="transparent" data-tip="${nm(p)}\n${pct(p.fill)} filled\n${usd(p.inv)} average stock"/>`).join('');
+  s += dots(R1, 'var(--beam)', p => `Rule, ${p.buffer} day buffer`) + dots([...P1].sort((a, b) => a.inv - b.inv), 'var(--blue)', p => 'Planner, ' + (p.shift ? (p.shift > 0 ? 'higher' : 'lower') + ' targets' : 'your targets'));
+  const a = proof.planner; s += `<circle cx="${X(a.inv)}" cy="${Y(a.fill)}" r="8" fill="var(--blue)" stroke="var(--ink)" stroke-width="2" pointer-events="none"/><text class="st" x="${X(a.inv) - 6}" y="${Y(a.fill) + 30}" text-anchor="end">Your targets</text>`;
+  return `<div class="key"><span><i style="background:var(--blue)"></i>Planner</span><span><i style="background:var(--beam)"></i>Rule of thumb</span></div><svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="Demand filled against average stock for the planner and the rule of thumb">${s}</svg>`;
+}
+
+// ---------- item panel ----------
+function openItem(sku) {
+  const l = P.by[sku], { it, st } = l, q = qtyOf(l), dlg = $('#dlg'), H = st.L + S.review, lt = B.lt[it.sup];
+  const li = (t, v, sub, c = '') => `<li class="${c}"><div>${t}</div><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</li>`;
+  const sc = [...(st.scores || [])].filter(s => s.err != null).sort((a, b) => a.err - b.err), flags = [];
+  for (const g of l.ghost) flags.push(`Order ${esc(g.po)} for ${n0(g.units)} is ${days(D.asOf - g.due)} late, so it is not counted.`);
+  if (it.onHand < 0) flags.push(`Recorded stock is ${n0(it.onHand)}. The planner uses zero.`); if (l.costFixed) flags.push(`Recorded cost is ${usd2(it.cost)}, which does not fit a price of ${usd2(it.price)}. The planner uses ${usd2(l.cost)}.`);
+  if (C.spike.some(x => x.key === sku)) flags.push('A one time bulk order was left out of the forecast.'); if (st.thin) flags.push('This item has under eight weeks of history, so the forecast is rough and the buffer is larger.');
+  const verdict = l.dead ? `No sales in ${days(l.quiet)}. Do not reorder.` : q ? `Order ${n0(q)} now for ${usd(q * l.cost)}. ${why(l)}.` : l.status === 'held' ? 'It needs an order, but it did not fit the budget.' : l.status === 'review' ? `It needs an order, but the minimum of ${n0(it.moq)} would last ${(it.moq / st.d / 365).toFixed(1)} years.` : l.need ? 'It needs an order, but you skipped it.' : l.out === 0 && l.coming ? 'Out of stock, but enough is already on the way.' : 'No order needed. Stock is above the reorder point.';
+  const orderSteps = l.need ? li('What you have', n0(l.position), `${n0(l.onHand)} on hand and ${n0(l.coming)} on the way`) + li('Needed to reach the reorder point', n0(l.rop - l.position)) + li('Extra, so you order less often', n0(l.eoq), `Balances ${usd(S.orderCost)} an order line against ${S.holding}% a year to hold stock`) + li('Suggested order', n0(l.full), `Rounded up to packs of ${n0(it.pack)}, with a minimum of ${n0(it.moq)}`, 'sum') + (q && q !== l.full ? li('In your order now', n0(q), edits.has(sku) ? 'You changed this' : 'Reduced to fit the budget') : '') : li('What you have', n0(l.position), `${n0(l.onHand)} on hand and ${n0(l.coming)} on the way`);
+  dlg.innerHTML = `<div class="in"><div class="top"><div><h2 id="dt">${esc(it.name)}</h2><div class="soft">${esc(sku)}, ${esc(it.cat)}, from ${esc(it.sup)}</div></div><button class="btn" data-act="close">Close</button></div>
+  <p style="font-size:1.12rem">${verdict}</p>${flags.length ? `<div style="border-left:4px solid var(--beam);padding-left:14px">${flags.map(f => `<p>${f}</p>`).join('')}</div>` : ''}
+  ${stockChart(l, q)}${salesChart(l)}
+  ${l.dead ? '' : `<h3 style="margin-top:30px">How the numbers work</h3><ol class="steps">
+  ${li(`Expected sales over ${days(H)}`, n0(st.mP), `${days(st.L)} for delivery plus ${days(S.review)} until the next order, at about ${n1(st.d * 7)} a week`)}
+  ${li('Safety stock', n0(l.safety), `Enough for a ${S.targets[l.cls]}% target, since demand can miss by about ${n0(Math.sqrt(st.vF))}${st.sdL ? ` and deliveries vary by about ${days(st.sdL)}` : ''}`)}
+  ${li('Reorder point', n0(l.rop), '', 'sum')}${orderSteps}</ol>
+  <p class="sm soft">Forecast method: ${RP.METHODS[st.kind]}. ${sc.length > 1 ? `Its typical miss on past weeks was ${n0(sc.find(s => s.kind === st.kind)?.err ?? 0)} units, against ${sc.filter(s => s.kind !== st.kind).map(s => `${n0(s.err)} for ${RP.METHODS[s.kind].toLowerCase()}`).join(', ')}. A method has to win clearly to replace the simplest one.` : 'There is not enough history yet to compare methods.'} ${lt.learned ? `Lead time comes from ${n0(lt.n)} past deliveries. The supplier quotes ${days(lt.quoted)}.` : 'Lead time is the supplier’s quote, because there are not enough past deliveries to learn from.'}${st.lift > .005 ? ` The forecast includes ${n1(st.lift * 7)} a week for typical promos.` : ''}</p>`}</div>`;
+  if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
+}
+
+// ---------- actions ----------
+function render(keep) { const y = scrollY; $('#app').innerHTML = PAGES[tab](); for (const a of $$('nav a')) a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); scrollTo(0, keep ? y : 0); }
+function route() { const t = location.hash.slice(1); tab = typeof PAGES[t] === 'function' ? t : 'week'; render(); $('nav a[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
+function startProof() { const id = ++proofRun, g = RP.replay(D, S, { ...rule }); const step = () => { if (id !== proofRun) return; const t = performance.now(); let r; do r = g.next(); while (!r.done && performance.now() - t < 40); if (r.done) { proof = r.value; if (tab === 'proof') render(true); } else { const p = $('#pg'); if (p) p.value = r.value; setTimeout(step); } }; setTimeout(step, 30); }
+function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+function toast(t) { $('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 3500); }
+function purchaseOrders() {
+  const on = P.lines.filter(l => qtyOf(l) > 0).sort((a, b) => a.it.sup.localeCompare(b.it.sup) || b.risk - a.risk);
+  download('purchase_orders_' + RP.iso(D.asOf).replaceAll('-', '_') + '.csv', RP.toCSV(['supplier', 'sku', 'name', 'quantity', 'unit_cost', 'line_total', 'expected_arrival', 'reason'], on.map(l => [l.it.sup, l.it.sku, l.it.name, qtyOf(l), l.cost.toFixed(2), (qtyOf(l) * l.cost).toFixed(2), RP.iso(D.asOf + Math.round(l.st.L)), why(l)])));
+  toast(`Downloaded ${many(on.length, 'order line')}`);
+}
+async function takeFiles(files) {
+  const t = {}; for (const f of files) { const x = RP.table(await f.text()); if (!x.kind) { notes = { error: `${f.name} was not recognized. Check the column names in its first row against the table below.` }; return render(true); } if (t[x.kind]) { notes = { error: `Two of these look like ${x.kind} files. Please add one of each.` }; return render(true); } t[x.kind] = x; }
+  const r = RP.importData(t); notes = { error: r.error, problems: r.problems }; if (r.data) load(r.data); render(true);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button,[data-act]'); if (e.target === $('#dlg')) return $('#dlg').close(); if (!b) return; const d = b.dataset;
+  if (d.item != null) openItem(d.item);
+  else if (d.sup != null) { openSup.has(d.sup) ? openSup.delete(d.sup) : openSup.add(d.sup); render(true); $$('[data-sup]').find(x => x.dataset.sup === d.sup)?.focus({ preventScroll: true }); }
+  else if (d.view) { view = d.view; render(true); }
+  else if (d.sort) { filt.dir = filt.sort === d.sort ? -filt.dir : 1; filt.sort = d.sort; render(true); $(`[data-sort=${d.sort}]`)?.focus({ preventScroll: true }); }
+  else if (d.dl) download(d.dl + '.csv', RP.exportData(D.sample ? D : RP.sample())[d.dl]);
+  else if (d.act === 'close') $('#dlg').close(); else if (d.act === 'po') purchaseOrders(); else if (d.act === 'pick') $('#files').click();
+  else if (d.act === 'undo') { edits.clear(); skip.clear(); render(true); } else if (d.act === 'more') { showMore += 100; render(true); }
+  else if (d.act === 'resetT') { S.targets = { ...RP.DEFAULTS.targets }; replan(); render(true); } else if (d.act === 'sample') { notes = null; load(RP.sample()); render(); }
+});
+document.addEventListener('toggle', e => { if (e.target.matches?.('details.set')) PAGES.setOpen = e.target.open; }, true);
+document.addEventListener('change', e => {
+  const t = e.target, d = t.dataset, clamp = () => Math.min(+t.max, Math.max(+t.min, +t.value || 0));
+  if (d.inc != null) { const l = P.by[d.inc]; if (t.checked) { skip.delete(d.inc); if (!(qtyOf(l) > 0)) edits.set(d.inc, l.minQty || l.full); } else skip.add(d.inc); render(true); }
+  else if (d.qty != null) { const v = Math.max(0, Math.round(+t.value || 0)); if (v) { skip.delete(d.qty); edits.set(d.qty, v); } else { edits.delete(d.qty); skip.add(d.qty); } render(true); }
+  else if (t.id === 'budget') { const v = parseFloat(t.value.replace(/[$,\s]/g, '')); S.budget = v >= 0 ? v : null; replan(); render(true); }
+  else if (d.set) { if (d.set === 'topUp') S.topUp = t.checked; else S[d.set] = d.set === 'review' ? Math.round(clamp()) : clamp(); d.set === 'review' ? rebuild() : replan(); render(true); }
+  else if (d.target) { S.targets[d.target] = clamp(); replan(); render(true); $(`[data-target=${d.target}]`).focus({ preventScroll: true }); }
+  else if (d.rule) { rule[d.rule] = Math.round(clamp()); proof = null; save(); render(true); }
+  else if (t.id === 'fc') { filt.cls = t.value; render(true); } else if (t.id === 'fs') { filt.st = t.value; render(true); } else if (t.id === 'files') takeFiles([...t.files]);
+});
+document.addEventListener('input', e => { if (e.target.id === 'q') { filt.q = e.target.value; const p = e.target.selectionStart; render(true); const q = $('#q'); q.focus({ preventScroll: true }); q.setSelectionRange(p, p); } });
+document.addEventListener('dragover', e => { if ($('#drop')) { e.preventDefault(); $('#drop').classList.add('over'); } });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('#drop')?.classList.remove('over'); });
+document.addEventListener('drop', e => { if ($('#drop')) { e.preventDefault(); $('#drop').classList.remove('over'); if (e.dataTransfer.files.length) takeFiles([...e.dataTransfer.files]); } });
+const tip = $('#tip'); document.addEventListener('pointermove', e => { const t = e.target.closest?.('[data-tip]'); if (!t) { tip.style.display = 'none'; return; } const box = t.closest('dialog') || document.body; if (tip.parentNode !== box) box.append(tip); tip.textContent = t.dataset.tip; tip.style.display = 'block'; const r = tip.getBoundingClientRect(); tip.style.left = Math.max(6, Math.min(innerWidth - r.width - 6, e.clientX - r.width / 2)) + 'px'; tip.style.top = (e.clientY - r.height - 14 < 4 ? e.clientY + 18 : e.clientY - r.height - 14) + 'px'; });
+addEventListener('hashchange', route);
+setTimeout(() => { load(RP.sample()); route(); }, 20);
+
+</script>
+</body>
+</html>
